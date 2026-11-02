@@ -11,9 +11,9 @@ There are no accounts and no tracking.
 
 ## What runs where
 
-The web app, the browser extension, the Obsidian plugin, the editor plugins, and the command line
-tool run the engine entirely on your device. In the browser it is compiled to WebAssembly. On your
-machine it is a local binary. Your text never leaves your device.
+The web app, the Obsidian plugin, the editor plugins, and the command line tool run the engine
+entirely on your device. In the browser it is compiled to WebAssembly. On your machine it is a
+local binary. Your text never leaves your device.
 
 Settings you choose, such as your keep, prefer, and avoid word lists and the selected preset, are
 stored locally on your device, in browser storage or a local file. They are not sent anywhere.
