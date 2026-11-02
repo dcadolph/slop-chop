@@ -32,6 +32,14 @@ func TestPresetBehavior(t *testing.T) {
 		{Preset: "plain", In: "Add an additional step.", Want: "Add an extra step."},
 		{Preset: "plain", In: "This is a sufficient condition.", Want: "This is a sufficient condition."},
 		{Preset: "plain", In: "The additional fields are optional.", Want: "The extra fields are optional."},
+		{Preset: "plain", In: "The budget is sufficient to cover it.", Want: "The budget is enough to cover it."},
+		{Preset: "plain", In: "There were sufficient funds.", Want: "There were enough funds."},
+		{Preset: "plain", In: "Is sufficient evidence available?", Want: "Is enough evidence available?"},
+		{Preset: "plain", In: "The result should be sufficient.", Want: "The result should be enough."},
+		{Preset: "plain", In: "A sufficient amount of time passed.", Want: "Enough time passed."},
+		{Preset: "plain", In: "It is not sufficient.", Want: "It is not sufficient."},
+		{Preset: "plain", In: "It was sufficiently clear.", Want: "It was sufficiently clear."},
+		{Preset: "plain", In: "The system is self-sufficient.", Want: "The system is self-sufficient."},
 	}
 
 	for testNum, test := range tests {

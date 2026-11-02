@@ -585,15 +585,19 @@ Adds 16 buzzwords: `effortless` `game-changer` `guru` `hassle-free` `hidden gem`
 | `utilization` | `use` |
 | `utilize` | `use` |
 
-#### Phrase swaps (19)
+#### Phrase swaps (26)
 
 | From | To |
 | ---- | -- |
 | `a large number of` | `many` |
 | `a majority of` | `most` |
 | `a number of` | `several` |
+| `a sufficient amount of` | `enough` |
+| `a sufficient number of` | `enough` |
+| `are sufficient` | `are enough` |
 | `at the present time` | `now` |
 | `at this point in time` | `now` |
+| `be sufficient` | `be enough` |
 | `due to the fact that` | `because` |
 | `for the purpose of` | `to` |
 | `has the ability to` | `can` |
@@ -602,10 +606,13 @@ Adds 16 buzzwords: `effortless` `game-changer` `guru` `hassle-free` `hidden gem`
 | `in the event that` | `if` |
 | `in the near future` | `soon` |
 | `is able to` | `can` |
+| `is sufficient` | `is enough` |
 | `on a daily basis` | `daily` |
 | `prior to` | `before` |
 | `subsequent to` | `after` |
 | `the majority of` | `most` |
+| `was sufficient` | `was enough` |
+| `were sufficient` | `were enough` |
 | `with reference to` | `about` |
 | `with regard to` | `about` |
 
