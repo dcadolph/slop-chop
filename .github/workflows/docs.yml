@@ -48,9 +48,7 @@ jobs:
           python-version: '3.x'
       - run: pip install mkdocs-material
       # The README coverage badge reads site/coverage.json, so the number comes from a real
-      # test run on every site build and cannot drift from the code.
-      # The README coverage badge reads site/coverage.json, so the number is the one this run
-      # measures and no third-party coverage service needs a token.
+      # test run on every site build and no third-party coverage service needs a token.
       - name: Measure test coverage for the badge
         run: go test -coverprofile=coverage.out ./...
       - run: mkdocs build --strict
