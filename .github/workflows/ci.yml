@@ -8,6 +8,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Codecov takes the upload on a GitHub OIDC token, so no repository secret is needed.
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,6 +56,16 @@ jobs:
           path: |
             coverage.out
             coverage.html
+      # Codecov hosts the public coverage report that package lists link to. An upload
+      # failure is the service's problem, not the code's, so it never fails the build.
+      - name: Upload coverage to Codecov
+        if: github.event_name == 'push'
+        uses: codecov/codecov-action@v7
+        with:
+          files: coverage.out
+          disable_search: true
+          use_oidc: true
+          fail_ci_if_error: false
       - name: The tells page must match the profile it documents
         run: go run . tells --markdown | diff - docs/TELLS.md
       - name: The evaluation corpus must stay locked away from the development corpus
