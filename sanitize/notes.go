@@ -43,38 +43,52 @@ var (
 )
 
 // noteRanges returns the byte ranges of note markup in text. The ranges are unsorted and may
-// overlap. Each kind is scanned only when its marker appears, since the rewrite passes ask
+// overlap. Each kind is scanned only where its marker appears, since the rewrite passes ask
 // for the ranges again after every rule that changed the text.
 func noteRanges(text string) [][2]int {
 	var ranges [][2]int
-	whole := func(marker string, re *regexp.Regexp) {
-		if !strings.Contains(text, marker) {
-			return
+	scan := func(marker string, re *regexp.Regexp, group int) {
+		eachLineWith(text, marker, func(start, end int) {
+			for _, loc := range re.FindAllStringSubmatchIndex(text[start:end], -1) {
+				ranges = append(ranges, [2]int{start + loc[2*group], start + loc[2*group+1]})
+			}
+		})
+	}
+	scan("![[", embedRe, 0)
+	scan("[[", wikilinkRe, 0)
+	scan("[^", footnoteRe, 0)
+	scan("#", tagRe, 1)
+	scan("^", blockIDRe, 1)
+	scan("[!", calloutRe, 1)
+	scan("::", lineFieldRe, 1)
+	scan("::", spanFieldRe, 0)
+	// These three may span lines, so they read the whole text.
+	for _, m := range []struct {
+		marker string
+		re     *regexp.Regexp
+	}{{"%%", noteCommentRe}, {"<%", templateRe}, {"<", htmlTagRe}} {
+		if !strings.Contains(text, m.marker) {
+			continue
 		}
-		for _, loc := range re.FindAllStringIndex(text, -1) {
+		for _, loc := range m.re.FindAllStringIndex(text, -1) {
 			ranges = append(ranges, [2]int{loc[0], loc[1]})
 		}
 	}
-	group := func(marker string, re *regexp.Regexp) {
-		if !strings.Contains(text, marker) {
+	return append(ranges, mathRanges(text)...)
+}
+
+// eachLineWith calls visit with the range of every line of text that holds marker, without its
+// line break.
+func eachLineWith(text, marker string, visit func(start, end int)) {
+	for at := 0; at < len(text); {
+		next := strings.Index(text[at:], marker)
+		if next < 0 {
 			return
 		}
-		for _, loc := range re.FindAllStringSubmatchIndex(text, -1) {
-			ranges = append(ranges, [2]int{loc[2], loc[3]})
-		}
+		start, end := lineStart(text, at+next), lineEnd(text, at+next)
+		visit(start, end)
+		at = end + 1
 	}
-	whole("![[", embedRe)
-	whole("[[", wikilinkRe)
-	whole("[^", footnoteRe)
-	group("#", tagRe)
-	group("^", blockIDRe)
-	group("[!", calloutRe)
-	whole("%%", noteCommentRe)
-	group("::", lineFieldRe)
-	whole("::", spanFieldRe)
-	whole("<%", templateRe)
-	whole("<", htmlTagRe)
-	return append(ranges, mathRanges(text)...)
 }
 
 // mathRanges returns the byte ranges of math: a "$$" block, which may span lines, and an

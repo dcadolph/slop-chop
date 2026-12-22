@@ -17,7 +17,6 @@ package sanitize
 
 import (
 	"cmp"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -29,12 +28,10 @@ import (
 type Sanitizer struct {
 	// rules are the compiled rules applied in order.
 	rules []Rule
-	// allowPhrases matches allow-listed collocations. Its occurrences are protected from
+	// allowPhrases match allow-listed collocations. Their occurrences are protected from
 	// every rule, so a term of art like "robust regression" keeps its word even when the
 	// bare word is a tell. It is nil when the profile has no multi-word allow entries.
-	allowPhrases *regexp.Regexp
-	// allowNeed is what every allowPhrases match must contain.
-	allowNeed need
+	allowPhrases []allowPhrase
 	// weights are the profile's score weight overrides, or nil for the defaults. It
 	// mirrors Profile.ScoreWeights.
 	weights map[string]float64
@@ -58,18 +55,13 @@ func New(p Profile) (*Sanitizer, error) {
 	if err != nil {
 		return nil, err
 	}
-	phrases, err := allowPhraseRe(p.Allow)
+	phrases, err := compileAllowPhrases(p.Allow)
 	if err != nil {
 		return nil, err
-	}
-	var allowNeed need
-	if phrases != nil {
-		allowNeed = needOf(phrases.String())
 	}
 	return &Sanitizer{
 		rules:         rules,
 		allowPhrases:  phrases,
-		allowNeed:     allowNeed,
 		weights:       p.ScoreWeights,
 		protectQuotes: p.ProtectQuotes,
 		length:        p.SentenceLength,
@@ -290,11 +282,14 @@ func (s *Sanitizer) fixRanges(text string, grams *gramIndex) [][2]int {
 func (s *Sanitizer) protectedRanges(text string, grams *gramIndex) [][2]int {
 	ranges := skipRanges(text)
 	extra := false
-	if s.allowPhrases != nil && s.allowNeed.mayMatch(grams) {
-		for _, loc := range s.allowPhrases.FindAllStringIndex(text, -1) {
-			ranges = append(ranges, [2]int{loc[0], loc[1]})
+	for _, p := range s.allowPhrases {
+		if !p.need.mayMatch(grams) {
+			continue
 		}
-		extra = true
+		for _, loc := range p.re.FindAllStringIndex(text, -1) {
+			ranges = append(ranges, [2]int{loc[0], loc[1]})
+			extra = true
+		}
 	}
 	if s.protectQuotes {
 		ranges = append(ranges, quoteRanges(text)...)

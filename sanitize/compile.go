@@ -215,15 +215,24 @@ func (p Profile) compile() ([]Rule, error) {
 	return rules, nil
 }
 
-// allowPhraseRe compiles the multi-word and punctuated entries of an allow list into one
-// alternation whose matches are protected from every rule, so a term of art like "robust
-// regression" keeps its word even when the bare word is a tell. Bare single words are
-// left to the per-rule allow set. An entry carrying punctuation, like "in summary,"
-// copied exactly as the tool displays the phrase, is protected here too, with each
-// boundary applied only where a word character can hold it, since a \b after a comma can
-// never match and would make the keep a silent no-op.
-func allowPhraseRe(allow []string) (*regexp.Regexp, error) {
-	var parts []string
+// allowPhrase is one allow entry that protects its occurrences from every rule.
+type allowPhrase struct {
+	// re matches the entry.
+	re *regexp.Regexp
+	// need is what every match of re must contain.
+	need need
+}
+
+// compileAllowPhrases compiles the multi-word and punctuated entries of an allow list. Their
+// matches are protected from every rule, so a term of art like "robust regression" keeps its
+// word even when the bare word is a tell. Bare single words are left to the per-rule allow
+// set. An entry carrying punctuation, like "in summary," copied exactly as the tool displays
+// the phrase, is protected here too, with each boundary applied only where a word character
+// can hold it, since a \b after a comma can never match and would make the keep a silent
+// no-op. Each entry has its own pattern, so a text is scanned only for the entries it may hold.
+func compileAllowPhrases(allow []string) ([]allowPhrase, error) {
+	var phrases []allowPhrase
+	seen := make(map[string]bool)
 	for _, a := range allow {
 		fields := strings.Fields(a)
 		if len(fields) == 0 {
@@ -233,24 +242,25 @@ func allowPhraseRe(allow []string) (*regexp.Regexp, error) {
 			continue
 		}
 		joined := strings.Join(fields, " ")
-		part := flexSpaces(regexp.QuoteMeta(joined))
+		pattern := flexSpaces(regexp.QuoteMeta(joined))
 		if isWordByte(joined[0]) {
-			part = `\b` + part
+			pattern = `\b` + pattern
 		}
 		if endsWithWordChar(joined) {
-			part += `\b`
+			pattern += `\b`
 		}
-		parts = append(parts, part)
+		pattern = `(?i)` + pattern
+		if seen[pattern] {
+			continue
+		}
+		seen[pattern] = true
+		re, err := regexp.Compile(pattern)
+		if err != nil {
+			return nil, fmt.Errorf("%w: allow phrase %q: %w", ErrCompile, a, err)
+		}
+		phrases = append(phrases, allowPhrase{re: re, need: needOf(pattern)})
 	}
-	if len(parts) == 0 {
-		return nil, nil
-	}
-	slices.Sort(parts)
-	re, err := regexp.Compile(`(?i)(?:` + strings.Join(parts, "|") + `)`)
-	if err != nil {
-		return nil, fmt.Errorf("%w: allow phrases: %w", ErrCompile, err)
-	}
-	return re, nil
+	return phrases, nil
 }
 
 // allowSet turns the allow list into a lower-cased lookup, or nil when it is empty.

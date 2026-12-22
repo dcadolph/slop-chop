@@ -111,6 +111,12 @@ func TestAllow(t *testing.T) {
 		Profile:   Profile{Dialect: DialectAmerican, Allow: []string{"colour"}},
 		In:        "the colour and the behaviour",
 		WantRules: []string{"spelling"},
+	}, { // Test 3: Two allowed phrases that share a word are both protected.
+		Profile: Profile{
+			BlockWords: []string{"robust", "pivotal"}, Allow: []string{"robust estimate", "estimate pivotal"},
+		},
+		In:        "a robust estimate pivotal to a robust plan",
+		WantRules: []string{"word:robust"},
 	}}
 
 	for testNum, test := range tests {
