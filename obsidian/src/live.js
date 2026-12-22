@@ -14,12 +14,13 @@ const SLOW_MS = 300;
 // AT_ONCE_MS is the pause after a change nobody is typing, such as a fix.
 const AT_ONCE_MS = 30;
 
-// Live runs the checks. fileOf returns the file an editor state shows, or null. accept takes a
+// Live runs the checks. settings resolves with the engine settings for a file, and scope says which
+// files are left alone. fileOf returns the file an editor state shows, or null. accept takes a
 // file, its text, and its findings and returns the ones to show. Each note keeps the score of its
 // last whole check, and onChange hears a note's key when there is something new to show for it.
 class Live {
-  constructor({ engine, settings, fileOf, accept, clock = performance }) {
-    Object.assign(this, { engine, settings, fileOf, accept, clock });
+  constructor({ engine, settings, scope, fileOf, accept, clock = performance }) {
+    Object.assign(this, { engine, settings, scope, fileOf, accept, clock });
     this.notes = new Map();
     this.ready = false;
     this.enabled = true;
@@ -116,12 +117,33 @@ class Live {
   recheck() {
     clearTimeout(this.settingsTimer);
     this.settingsTimer = setTimeout(() => {
-      for (const note of this.notes.values()) {
-        this.engine.changed(note.key, ++note.version);
-        note.edited = null;
-        this.schedule(note, 0);
-      }
+      for (const note of this.notes.values()) this.reread(note);
     }, PAUSE_MS / 2);
+  }
+
+  // reread drops any check of a note under way and starts a new one.
+  reread(note) {
+    this.engine.changed(note.key, ++note.version);
+    note.edited = null;
+    this.schedule(note, 0);
+  }
+
+  // rescope reads again the notes that are now to be treated differently.
+  rescope() {
+    for (const note of this.notes.values()) {
+      const [view] = note.views.keys();
+      if (note.sign !== this.scope.sign(this.fileOf(view.state))) this.reread(note);
+    }
+  }
+
+  // clear takes the tells out of a note that is left alone.
+  clear(note) {
+    note.error = null;
+    note.edited = null;
+    if (!note.result) return;
+    note.result = null;
+    for (const pane of note.views.keys()) showFindings(pane, []);
+    this.onChange(note.key);
   }
 
   // schedule plans the next check of a note, replacing one already planned.
@@ -151,6 +173,13 @@ class Live {
 
   // run checks a note, or only the paragraphs edited since the last full check.
   async run(note, partial) {
+    if (note.views.size === 0) return;
+    const file = this.fileOf([...note.views.keys()][0].state);
+    note.sign = this.scope.sign(file);
+    if (this.scope.of(file).off) {
+      this.clear(note);
+      return;
+    }
     note.due = !this.wanted(note);
     if (note.due) return;
     await this.engine.start();
@@ -159,7 +188,9 @@ class Live {
       this.onChange(note.key);
       return;
     }
-    if (note.views.size === 0) return;
+    const settings = await this.settings(file);
+    // The note may have been closed or turned off in the meantime.
+    if (note.views.size === 0 || this.scope.of(file).off) return;
     const [view] = note.views.keys();
     const { doc } = view.state;
     const { version } = note;
@@ -171,7 +202,7 @@ class Live {
     this.onChange(note.key);
     let answer;
     try {
-      answer = await this.engine.check(text, this.settings(), { key: note.key, version, range });
+      answer = await this.engine.check(text, settings, { key: note.key, version, range });
     } finally {
       note.running--;
     }
@@ -182,7 +213,7 @@ class Live {
       note.took = this.clock.now() - started;
       note.edited = null;
     }
-    const findings = this.accept(this.fileOf(view.state), text, answer.findings, Boolean(range));
+    const findings = this.accept(file, text, answer.findings, Boolean(range));
     for (const pane of note.views.keys()) if (pane.state.doc.eq(doc)) showFindings(pane, findings, range);
     this.onChange(note.key);
   }

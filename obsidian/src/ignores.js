@@ -109,6 +109,17 @@ class Ignores {
     if (hits.length > 0) this.save();
   }
 
+  // clear forgets every ignored tell in the vault.
+  clear() {
+    for (const path of Object.keys(this.notes)) delete this.notes[path];
+    this.save();
+  }
+
+  // paths returns how many notes have ignored tells.
+  paths() {
+    return Object.keys(this.notes).length;
+  }
+
   // count returns how many tells are ignored in the vault.
   count() {
     return Object.values(this.notes).reduce((n, entries) => n + entries.length, 0);

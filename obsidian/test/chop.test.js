@@ -3,7 +3,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { Chop, applyChanges, summary } = require("../src/chop");
+const { Chop, applyChanges, carryTicks, mover, summary } = require("../src/chop");
 
 // BEFORE and EDITS swap a word, cut one, and add one, beside a character two units wide.
 const BEFORE = "😀 delve in, very well.\nend";
@@ -53,4 +53,26 @@ test("the notice counts right and never shows a score that did not fall", () => 
   assert.strictEqual(summary({ ...base, fixed: 1, left: 1 }), "Chopped 1 tell. Slop 61 → 8. 1 needs you.");
   assert.strictEqual(summary({ ...base, after: 61, left: 0 }), "Chopped 12 tells.");
   assert.strictEqual(summary({ ...base, fixed: 0, changed: 1, after: 70, left: 0 }), "Tidied 1 spot.");
+});
+
+test("a range follows its words when the note changes around it", () => {
+  const cut = (before, after, word) => {
+    const from = before.indexOf(word);
+    const moved = mover(before, after)({ from, to: from + word.length });
+    return after.slice(moved.from, moved.to);
+  };
+  assert.strictEqual(cut("one two three", "zero one two three", "two"), "two");
+  assert.strictEqual(cut("one two three", "one two three four", "two"), "two");
+  assert.strictEqual(cut("one two three", "one 2 three", "one two"), "one 2");
+  assert.strictEqual(cut("one two three", "one two three", "two"), "two");
+  assert.strictEqual(cut("one two", "", "two"), "");
+});
+
+test("a change someone unticked stays unticked where it still stands", () => {
+  const plan = { text: "a delve b\nc delve d", edits: [{ start: 2, end: 7, text: "dig" }, { start: 12, end: 17, text: "dig" }] };
+  const at = (text) => ({ text, edits: [...text.matchAll(/delve/g)].map((m) => ({ start: m.index, end: m.index + 5, text: "dig" })) });
+  assert.deepStrictEqual(carryTicks(plan, [true, false], at("new a delve b\nc delve d")), [true, false]);
+  assert.deepStrictEqual(carryTicks(plan, [false, true], at("a delve b\nc delve d delve")), [false, true, true]);
+  assert.deepStrictEqual(carryTicks(plan, [true, false], at("a delve b!\nx\nc delve d")), [true, false]);
+  assert.deepStrictEqual(carryTicks(plan, [true, false], at("we delve")), [true]);
 });

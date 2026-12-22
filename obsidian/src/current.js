@@ -15,6 +15,7 @@ class Current {
     this.view = null;
     this.reading = null;
     this.told = false;
+    this.sign = "";
     plugin.marker.live.onChange = (key) => {
       if (this.view && key === this.view.file) this.notify();
     };
@@ -34,6 +35,7 @@ class Current {
   update() {
     const { app, marker } = this.plugin;
     this.view = noteInFront(app);
+    this.sign = this.view ? this.plugin.scope.sign(this.view.file) : "";
     const watched = this.view && this.listeners.size > 0;
     const inEditor = editing(this.view);
     marker.live.follow(watched && inEditor ? this.view.file : null);
@@ -60,6 +62,16 @@ class Current {
     if (this.reading) this.reading.load();
   }
 
+  // rescope hears that a note may have been turned on or off, or given another preset.
+  rescope() {
+    const { reading } = this;
+    if (reading && reading.sign !== this.plugin.scope.sign(reading.file)) reading.load();
+    // The app reports every note it reads, so only news about this one is passed on.
+    const sign = this.view ? this.plugin.scope.sign(this.view.file) : "";
+    if (sign !== this.sign) this.notify();
+    this.sign = sign;
+  }
+
   // retry checks the note again after a check that failed.
   retry() {
     if (this.reading) this.reading.load();
@@ -77,14 +89,17 @@ class Current {
     });
   }
 
-  // state returns what there is to show. status is "none" with no note in front, "manual" when
+  // state returns what there is to show. status is "none" with no note in front, "off" for a note that
+  // is left alone, with folder set when that is for the folder it is in, "manual" when
   // checking as someone writes is off for want of a worker, "failed" with a message, "starting",
   // "checking" before the first answer, or "ready" with the tells and the score.
   state() {
-    const { engine, marker } = this.plugin;
+    const { engine, marker, scope } = this.plugin;
     const { reading, view } = this;
     if (!view) return { status: "none" };
     const { file } = view;
+    const { off, unknown } = scope.of(file);
+    if (off) return { status: "off", file, folder: off === "folder" };
     if (engine.mode === "main") return { status: "manual", file };
     const source = reading || marker.live.notes.get(file);
     if (source && source.error) return { status: "failed", file, message: source.error.message || String(source.error) };
@@ -94,6 +109,7 @@ class Current {
       status: "ready",
       file,
       ...source.result,
+      unknown,
       running: source.running > 0,
       tells: reading ? reading.tells : cm.state.field(marks.tellsField, false) || [],
       text: () => (reading ? reading.text : cm.state.doc.toString()),

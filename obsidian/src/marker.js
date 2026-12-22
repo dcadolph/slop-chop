@@ -23,7 +23,8 @@ class Marker {
     this.plugin = plugin;
     this.live = new Live({
       engine: plugin.engine,
-      settings: () => plugin.engineSettings(),
+      settings: (file) => plugin.engineSettings(file),
+      scope: plugin.scope,
       fileOf,
       accept: (file, text, findings, partial) => plugin.accept(file, text, findings, partial),
     });

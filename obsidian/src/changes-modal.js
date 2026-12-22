@@ -8,6 +8,15 @@ function visible(text) {
   return text.replace(/\n/g, "↵\n");
 }
 
+// addChange writes one change: the text taken out, the text put in, and a few words around them.
+function addChange(parent, change) {
+  const text = parent.createDiv({ cls: "slop-chop-change-text" });
+  text.createSpan({ text: change.left });
+  if (change.was) text.createEl("del", { text: visible(change.was) });
+  if (change.now) text.createEl("ins", { text: visible(change.now) });
+  text.createSpan({ text: change.right });
+}
+
 // ChangesModal lists each change with a button to put it back. putBack takes a change's index
 // and resolves with whether the note let it.
 class ChangesModal extends Modal {
@@ -34,11 +43,7 @@ class ChangesModal extends Modal {
   // addRow adds one change and returns its button.
   addRow(list, change, index) {
     const row = list.createEl("li", { cls: "slop-chop-change" });
-    const text = row.createDiv({ cls: "slop-chop-change-text" });
-    text.createSpan({ text: change.left });
-    if (change.was) text.createEl("del", { text: visible(change.was) });
-    if (change.now) text.createEl("ins", { text: visible(change.now) });
-    text.createSpan({ text: change.right });
+    addChange(row, change);
     const button = row.createEl("button", { text: "Put back" });
     const done = () => {
       row.addClass("is-put-back");
@@ -61,4 +66,4 @@ class ChangesModal extends Modal {
   }
 }
 
-module.exports = { ChangesModal };
+module.exports = { ChangesModal, addChange };

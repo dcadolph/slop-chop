@@ -12,8 +12,9 @@ const { Current } = require("./src/current");
 const { Engine } = require("./src/engine");
 const { Ignores } = require("./src/ignores");
 const { Marker } = require("./src/marker");
-const { noteInFront } = require("./src/note");
+const { Note, noteInFront } = require("./src/note");
 const { PANEL, PanelView, openPanel } = require("./src/panel");
+const { Scope } = require("./src/scope");
 const { DEFAULT_SETTINGS, engineSettings } = require("./src/settings");
 const { SlopChopSettingTab } = require("./src/settings-tab");
 const { StatusBar } = require("./src/status-bar");
@@ -25,7 +26,7 @@ class SlopChopPlugin extends Plugin {
   // onload registers the panel, commands, and settings. The engine starts once the workspace
   // is up, so it never slows the app's own startup.
   async onload() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, { ignored: {} }, await this.loadData());
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, { ignored: {}, excluded: [] }, await this.loadData());
     this.engine = new Engine({
       runtime,
       packed,
@@ -33,7 +34,8 @@ class SlopChopPlugin extends Plugin {
         new Notice("slop-chop could not start in the background, so underlines are off and chopping a long note may pause the app."),
     });
     this.ignores = new Ignores(this.settings.ignored, () => this.saveData(this.settings));
-    this.chopper = new Chopper(this.app, this.engine, () => this.engineSettings(), this.ignores, () => this.openPanel());
+    this.scope = new Scope(this.app, () => this.settings, async () => (await this.choices()).presets.map((p) => p.name));
+    this.chopper = new Chopper(this.app, this.engine, (file) => this.engineSettings(file), this.ignores, () => this.openPanel());
     this.marker = new Marker(this);
     this.registerEditorExtension(this.marker.extension);
     this.current = new Current(this);
@@ -58,12 +60,29 @@ class SlopChopPlugin extends Plugin {
       checkCallback: (checking) => (checking ? Boolean(this.activeView()) : this.chopNote()),
     });
     this.addCommand({
+      id: "review-note",
+      name: "Review and chop note",
+      checkCallback: (checking) => (checking ? Boolean(this.activeView()) : this.chopNote(this.activeView(), true)),
+    });
+    this.addCommand({
+      id: "toggle-note",
+      name: "Toggle checking for this note",
+      checkCallback: (checking) => {
+        const view = this.activeView();
+        const off = view && this.scope.of(view.file).off;
+        // The property cannot turn a note on in a folder that is excluded.
+        if (!view || off === "folder") return false;
+        if (!checking) this.setChecking(view.file, Boolean(off), true);
+        return true;
+      },
+    });
+    this.addCommand({
       id: "chop-selection",
       name: "Chop selection",
       editorCheckCallback: (checking, editor, owner) => {
         const ranges = selectedRanges(editor);
         if (ranges.length === 0) return false;
-        if (!checking) this.chopper.chop(owner, ranges);
+        if (!checking) this.chopper.chop(owner, ranges, this.settings.alwaysReview);
         return true;
       },
     });
@@ -73,15 +92,27 @@ class SlopChopPlugin extends Plugin {
     for (const name of ["active-leaf-change", "file-open", "layout-change"]) {
       this.registerEvent(this.app.workspace.on(name, () => this.current.update()));
     }
-    this.registerEvent(this.app.vault.on("modify", (file) => this.current.modified(file)));
-    this.registerEvent(this.app.vault.on("rename", (file, from) => this.ignores.rename(from, file.path)));
+    this.registerEvent(
+      this.app.vault.on("modify", (file) => {
+        this.current.modified(file);
+        this.chopper.moved(file);
+      }),
+    );
+    this.registerEvent(this.app.metadataCache.on("changed", () => this.rescope()));
+    this.registerEvent(
+      this.app.vault.on("rename", (file, from) => {
+        this.ignores.rename(from, file.path);
+        if (this.scope.rename(from, file.path)) this.saveData(this.settings);
+        this.rescope();
+      }),
+    );
     this.registerEvent(this.app.vault.on("delete", (file) => this.ignores.forget(file.path)));
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, owner) => {
         const ranges = selectedRanges(editor);
         if (ranges.length > 0) {
           menu.addItem((item) =>
-            item.setTitle("Chop selection").setIcon("scissors").onClick(() => this.chopper.chop(owner, ranges)),
+            item.setTitle("Chop selection").setIcon("scissors").onClick(() => this.chopper.chop(owner, ranges, this.settings.alwaysReview)),
           );
         }
         this.marker.addToMenu(menu, editor);
@@ -90,6 +121,7 @@ class SlopChopPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("editor-change", (editor, owner) => {
         if (this.chopper.watching(owner.file)) this.chopper.changed(owner.file, editor.getValue());
+        this.chopper.moved(owner.file);
       }),
     );
   }
@@ -127,9 +159,27 @@ class SlopChopPlugin extends Plugin {
     this.current.recheck();
   }
 
+  // rescope hears that a note may be treated differently now.
+  rescope() {
+    this.marker.live.rescope();
+    this.current.rescope();
+  }
+
+  // setChecking turns checking of a note on or off in its properties, and says so if asked.
+  async setChecking(file, on, say = false) {
+    try {
+      // The app changes the saved note, so what was just typed has to be in it.
+      await new Note(this.app, { file }).save();
+      await this.scope.set(file, on);
+      if (say) new Notice(`Checking is ${on ? "on" : "off"} for this note.`);
+    } catch (err) {
+      new Notice("Could not change the properties of this note: " + ((err && err.message) || err));
+    }
+  }
+
   // chopNote chops a note, the one in use unless told, and reports whether there is one.
-  chopNote(view = this.activeView()) {
-    if (view) this.chopper.chop(view);
+  chopNote(view = this.activeView(), review = this.settings.alwaysReview) {
+    if (view) this.chopper.chop(view, null, review);
     return Boolean(view);
   }
 
@@ -138,9 +188,12 @@ class SlopChopPlugin extends Plugin {
     return this.engine.call("slopChoices", {});
   }
 
-  // engineSettings returns the settings in the shape the engine takes.
-  engineSettings() {
-    return engineSettings(this.settings);
+  // engineSettings resolves with the settings for a file in the shape the engine takes. A note can ask
+  // for a preset of its own.
+  async engineSettings(file = null) {
+    await this.scope.ready(file);
+    const { preset } = this.scope.of(file);
+    return engineSettings(preset ? { ...this.settings, preset } : this.settings);
   }
 
   // saveSettings persists the settings and applies them to the open notes.

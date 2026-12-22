@@ -72,6 +72,28 @@ class Control {
     this.options = {};
     this.selectEl = { empty: () => (this.options = {}) };
     this.inputEl = document.createElement("textarea");
+    this.buttonEl = document.createElement("button");
+  }
+  getValue() {
+    return this.value;
+  }
+  setIcon() {
+    return this;
+  }
+  setTooltip(text) {
+    this.tooltip = text;
+    return this;
+  }
+  setButtonText() {
+    return this;
+  }
+  setDisabled(off) {
+    this.disabled = off;
+    return this;
+  }
+  onClick(fn) {
+    this.press = fn;
+    return this;
   }
   addOption(value, label) {
     this.options[value] = label;
@@ -116,6 +138,15 @@ class Setting {
   addToggle(fn) {
     fn((this.control = new Control()));
     return this;
+  }
+  addText(fn) {
+    return this.addToggle(fn);
+  }
+  addButton(fn) {
+    return this.addToggle(fn);
+  }
+  addExtraButton(fn) {
+    return this.addToggle(fn);
   }
   addTextArea(fn) {
     fn((this.control = new Control()));
@@ -211,11 +242,27 @@ function newApp() {
     },
     trigger: (name, ...args) => handlers[name](...args),
     metadataCache: {
+      on: (name, fn) => (handlers[name] = fn),
       getFileCache: (file) => app.caches[file.path] || null,
       getFirstLinkpathDest: (path) => ({ path: path + ".md" }),
     },
     caches: {},
+    // The app reads the properties again after it changes them.
+    fileManager: {
+      processFrontMatter: async (file, fn) => {
+        const properties = { ...app.caches[file.path]?.frontmatter };
+        fn(properties);
+        app.properties(file.path, properties);
+      },
+    },
+    // properties sets the properties of a note as the app reads them.
+    properties(path, frontmatter) {
+      app.caches[path] = { ...app.caches[path], frontmatter };
+      handlers.changed({ path });
+    },
+    folders: [],
     vault: {
+      getAllLoadedFiles: () => app.folders.map((path) => Object.assign(new obsidian.TFolder(), { path })),
       on: (name, fn) => (handlers[name] = fn),
       getMarkdownFiles: () => Object.keys(app.files).map((path) => ({ path })),
       read: async (file) => app.files[file.path],
@@ -272,15 +319,31 @@ const obsidian = {
   },
   Platform: { isMobile: false },
   setIcon: () => {},
+  TFolder: class {},
+  normalizePath: (path) => path.replace(/^\/+|\/+$/g, ""),
+  AbstractInputSuggest: class {
+    constructor(app, inputEl) {
+      inputEl.suggest = this;
+    }
+    close() {}
+  },
   Modal: class {
     constructor(app) {
       this.app = app;
+      this.keys = {};
+      this.scope = { register: (mods, key, fn) => (this.keys[[...mods, key].join("+")] = fn) };
       this.contentEl = document.createElement("div");
     }
     setTitle() {}
     open() {
       obsidian.opened = this;
+      document.body.append(this.contentEl);
       this.onOpen();
+    }
+    close() {
+      this.onClose();
+      this.contentEl.remove();
+      obsidian.opened = null;
     }
   },
   Setting,

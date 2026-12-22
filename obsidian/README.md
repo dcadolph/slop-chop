@@ -41,6 +41,9 @@ Then turn on slop-chop under Settings, Community plugins.
   note.
 - **Chop selection.** The "slop-chop: Chop selection" command chops the selected text and
   nothing outside it. Bind it to a hotkey under Settings, Hotkeys.
+- **Review and chop note.** Lists every change first, each with a checkbox. Untick the ones you do
+  not want, then chop. Space ticks, and Cmd or Ctrl with Enter chops. The **Review** button in the
+  panel does the same.
 
 A chop changes only the words it fixes, in one undo step. The notice says how many tells it
 fixed, how the slop score moved, and how many need you. **Show changes** lists each change with
@@ -49,11 +52,21 @@ a button to put it back, and **Undo** takes them all back.
 A chop never changes code, properties, math, tags, link targets, or headings. Other notes link
 to a heading by its text, so a reworded heading would break those links.
 
+## Leave a note alone
+
+Add the property `slop-chop: off` to a note and it is not checked. The "slop-chop: Toggle checking
+for this note" command writes it for you. A preset name there, such as `slop-chop: plain`, uses that
+preset for that note. To leave whole folders alone, list them in the settings. You can still chop
+such a note yourself.
+
 ## Settings
 
 - **Preset** sets how hard a chop cuts.
 - **Spelling** rewrites words to American or British spelling. It is off at first.
 - **Underline as I write** turns the marks on or off.
 - **Show the score in the status bar** turns that item on or off.
+- **Always review first** lists the changes before every chop. It is off at first.
 - **Voice** holds the words to always keep, your own swaps, and your own words to flag, the same
   three lists as the [command line and web app](https://slop-chop.com/VOICE.html).
+- **Leave alone** holds the excluded folders and the count of tells you ignored, with a button to
+  clear them all.

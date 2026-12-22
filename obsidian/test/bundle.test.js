@@ -286,7 +286,8 @@ test("a clean note, a note of flags, and no note each say so", async (t) => {
 test("settings saved by 0.55.1 load as they were and still apply", async (t) => {
   const saved = { preset: "plain", voiceKeep: "robust\n", voicePrefer: "utilize => employ\nvery", voiceAvoid: "synergy" };
   const plugin = await open(t, ThreadWorker, saved);
-  assert.deepStrictEqual(plugin.settings, { ...saved, dialect: "", underline: true, statusBar: true, ignored: {} });
+  const added = { dialect: "", underline: true, statusBar: true, alwaysReview: false, excluded: [], ignored: {} };
+  assert.deepStrictEqual(plugin.settings, { ...saved, ...added });
   const { editor } = show(plugin, "We utilize a very robust synergy.\n");
   await command(plugin, "chop-note");
   assert.strictEqual(editor.text, "We employ a robust synergy.\n");
@@ -330,4 +331,170 @@ test("a voice line that cannot be read is named and the rest still count", async
   const { editor } = show(plugin, "We utilize it.");
   await command(plugin, "chop-note");
   assert.strictEqual(editor.text, "We employ it.");
+});
+
+// review opens the review window with a command and returns its checkboxes by the text they take out.
+async function review(plugin, id = "review-note") {
+  assert.ok(await command(plugin, id));
+  return boxes();
+}
+
+// boxes returns the checkboxes of the open window by the text each takes out.
+function boxes() {
+  return Object.fromEntries(
+    obsidian.opened.contentEl.all("label").map((row) => [row.querySelector("del")?.textContent, row.querySelector("input")]),
+  );
+}
+
+// tick changes a checkbox the way a click or the space key does.
+function tick(box, on) {
+  box.checked = on;
+  box.dispatchEvent(new window.Event("change"));
+}
+
+// until waits for fn to return something, and returns it.
+async function until(fn, what) {
+  for (let i = 0; i < 500; i++) {
+    const got = fn();
+    if (got) return got;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.fail(`gave up waiting for ${what}`);
+}
+
+const TWO = "We utilize it.\n\nThey delve now.\n";
+
+test("Review changes nothing until it is told to, and then only what is ticked", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, TWO);
+  const { utilize, delve } = await review(plugin);
+  assert.strictEqual(editor.dispatched.length, 0);
+  assert.ok(utilize.checked && delve.checked);
+  const [button] = obsidian.opened.contentEl.all("button");
+  assert.strictEqual(button.textContent, "Chop 2 changes");
+  tick(delve, false);
+  assert.strictEqual(button.textContent, "Chop 1 change");
+  tick(utilize, false);
+  assert.ok(button.disabled);
+  tick(utilize, true);
+  obsidian.opened.keys["Mod+Enter"]();
+  await until(() => !obsidian.opened, "the window to close");
+  assert.strictEqual(editor.text, "We use it.\n\nThey delve now.\n");
+  assert.strictEqual(editor.dispatched.length, 1);
+  assert.match(notices.at(-1), /^Chopped 1 tell\.( Slop \d+ → \d+\.)?$/);
+  await press("Undo");
+  assert.strictEqual(editor.text, TWO);
+});
+
+test("a note that changes under a review refreshes the list and keeps the choices", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, TWO);
+  tick((await review(plugin)).delve, false);
+  const modal = obsidian.opened;
+  editor.type("They leverage it.\n\n" + TWO);
+  await until(() => /The note changed, so this list was refreshed\./.test(modal.contentEl.textContent), "the refresh");
+  await until(() => !modal.busy, "the check");
+  assert.deepStrictEqual(Object.values(boxes()).map((b) => b.checked), [true, true, false]);
+  await modal.contentEl.all("button")[0].click();
+  assert.strictEqual(editor.text, "They use it.\n\nWe use it.\n\nThey delve now.\n");
+});
+
+test("a review never writes over a change it did not hear of", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, TWO);
+  await review(plugin);
+  editor.text = "We utilize that.\n";
+  const modal = obsidian.opened;
+  await modal.contentEl.all("button")[0].click();
+  assert.strictEqual(editor.text, "We utilize that.\n");
+  assert.match(modal.contentEl.textContent, /list was refreshed/);
+  await modal.contentEl.all("button")[0].click();
+  assert.strictEqual(editor.text, "We use that.\n");
+});
+
+test("Always review first sends both chops through review, and a selection stays one", async (t) => {
+  const plugin = await open(t, ThreadWorker, { alwaysReview: true });
+  const { editor } = show(plugin, `# A robust plan\n\n${TWO}`);
+  assert.deepStrictEqual(Object.keys(await review(plugin, "chop-note")), ["utilize", "delve"]);
+  obsidian.opened.close();
+  const from = editor.text.indexOf("They");
+  editor.selections = [[from, editor.text.length]];
+  assert.deepStrictEqual(Object.keys(await review(plugin, "chop-selection")), ["delve"]);
+  editor.type("New.\n\n" + editor.text);
+  const modal = obsidian.opened;
+  await until(() => /refreshed/.test(modal.contentEl.textContent) && !modal.busy, "the refresh");
+  await modal.contentEl.all("button")[0].click();
+  assert.strictEqual(editor.text, "New.\n\n# A robust plan\n\nWe utilize it.\n\nThey dig now.\n");
+});
+
+test("a review of a note with nothing to fix says so and opens no window", async (t) => {
+  const plugin = await open(t);
+  show(plugin, "The dog ran home.\n");
+  obsidian.opened = null;
+  await command(plugin, "review-note");
+  assert.strictEqual(notices.at(-1), "Nothing to chop.");
+  assert.strictEqual(obsidian.opened, null);
+});
+
+test("a preset in the note's properties is used for a chop, and off does not stop one", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, "We utilize a robust plan.\n");
+  plugin.app.properties("note.md", { "slop-chop": "Plain" });
+  const seen = [];
+  const check = plugin.engine.check;
+  plugin.engine.check = function (text, settings, options) {
+    seen.push(settings.presets);
+    return check.call(this, text, settings, options);
+  };
+  await command(plugin, "chop-note");
+  assert.deepStrictEqual(seen[0], ["plain"]);
+  editor.undo();
+  plugin.app.properties("note.md", { "slop-chop": "off" });
+  await command(plugin, "chop-note");
+  assert.deepStrictEqual(seen.at(-1), ["cleaver"]);
+  assert.strictEqual(editor.text, "We use a solid plan.\n");
+});
+
+test("excluded folders are added, refused, and taken out on the settings page", async (t) => {
+  const plugin = await open(t);
+  plugin.app.folders = ["/", "Work", "Work/Old", "Clips"];
+  await page(plugin);
+  const lists = () => plugin.tab.containerEl.all("div").filter((d) => d.rows?.[0].name === "Excluded folders")[0];
+  const input = () => lists().rows.findLast((r) => r.name === "Excluded folders").control.inputEl;
+  assert.deepStrictEqual(input().suggest.getSuggestions("o"), ["Work", "Work/Old"]);
+  await input().suggest.selectSuggestion("Work/Old");
+  assert.deepStrictEqual(plugin.saved.excluded, ["Work/Old"]);
+  const type = (text) => {
+    lists().rows.findLast((r) => r.name === "Excluded folders").control.setValue(text);
+    input().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+    return new Promise((r) => setTimeout(r, 0));
+  };
+  await type("Nowhere");
+  assert.match(lists().textContent, /There is no folder named “Nowhere”/);
+  await type("Work/");
+  assert.deepStrictEqual(plugin.saved.excluded, ["Work"], "a folder takes the place of those inside it");
+  assert.deepStrictEqual(input().suggest.getSuggestions(""), ["Clips"]);
+  plugin.app.trigger("rename", { path: "Job" }, "Work");
+  assert.deepStrictEqual(plugin.saved.excluded, ["Job"]);
+  await lists().rows.findLast((r) => r.name === "Work").control.press();
+  assert.ok(!plugin.settings.excluded.includes("Work"));
+});
+
+test("Clear all brings the ignored tells back after a confirm", async (t) => {
+  const plugin = await open(t);
+  plugin.ignores.add("a.md", "We delve.", { rule: "word:delve", match: "delve", start: 3, end: 8 });
+  plugin.ignores.add("b.md", "We delve.", { rule: "word:delve", match: "delve", start: 3, end: 8 });
+  const row = (await page(plugin))["Ignored tells"];
+  assert.strictEqual(row.desc, "2 tells in 2 notes.");
+  row.control.press();
+  const [clear, cancel] = obsidian.opened.contentEl.all("button");
+  await cancel.click();
+  assert.strictEqual(plugin.ignores.count(), 2);
+  row.control.press();
+  await obsidian.opened.contentEl.all("button")[0].click();
+  assert.ok(clear);
+  assert.strictEqual(plugin.ignores.count(), 0);
+  assert.deepStrictEqual(plugin.saved.ignored, {});
+  assert.strictEqual(row.desc, "None.");
+  assert.ok(row.control.disabled);
 });

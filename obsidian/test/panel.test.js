@@ -254,3 +254,102 @@ test("a click on the status bar opens the panel, and the setting takes the item 
   await plugin.saveSettings();
   assert.strictEqual(plugin.statusEl.style.display, "none");
 });
+
+// toggle runs the command that turns checking of the note on or off, if it can run.
+function toggle(plugin) {
+  const { checkCallback } = plugin.commands.find((c) => c.id === "toggle-note");
+  return checkCallback(true) && checkCallback(false);
+}
+
+test("a note turned off has no marks, and Turn on brings them back", async (t) => {
+  const { plugin, app, cm, root } = await open(t, `${LONG}We utilize a robust plan.`);
+  await listed(root, 2);
+  toggle(plugin);
+  await until(() => /^Checking is off for this note\.Turn on$/.test(root.textContent), "the message");
+  assert.strictEqual(app.caches["note.md"].frontmatter["slop-chop"], "off");
+  await until(() => cm.dom.all(".slop-chop-mark").length === 0, "the marks to go");
+  assert.deepStrictEqual([plugin.statusEl.textContent, plugin.statusEl.style.display], ["Slop off", ""]);
+  let checks = 0;
+  const { check } = plugin.engine;
+  plugin.engine.check = (...args) => (checks++, check.apply(plugin.engine, args));
+  cm.dispatch({ changes: { from: 0, insert: "They delve. " } });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.strictEqual(checks, 0);
+  await button(root, "Turn on").click();
+  await listed(root, 3);
+  assert.ok(!("slop-chop" in app.caches["note.md"].frontmatter));
+  assert.strictEqual(cm.dom.all(".slop-chop-mark").length, 3);
+});
+
+test("an answer that comes after a note is turned off is dropped", async (t) => {
+  const { plugin, app, cm, root } = await open(t, `${LONG}We utilize it.`);
+  await listed(root, 1);
+  // The engine holds its answer until the note is off.
+  const { runner } = plugin.engine;
+  const { call } = runner;
+  let answer;
+  const held = new Promise((r) => (answer = r));
+  let asked = false;
+  runner.call = async (...args) => {
+    asked = true;
+    const got = await call(...args);
+    await held;
+    return got;
+  };
+  plugin.marker.live.recheck();
+  await until(() => asked, "a check to run");
+  app.properties("note.md", { "slop-chop": false });
+  await until(() => cm.dom.all(".slop-chop-mark").length === 0, "the marks to go");
+  answer();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.strictEqual(cm.dom.all(".slop-chop-mark").length, 0);
+});
+
+test("a note in an excluded folder is not checked until it moves out", async (t) => {
+  const { plugin, app, root } = await open(t, "We utilize it.", { saved: { excluded: ["note"] } });
+  await listed(root, 1);
+  const { file } = app.front;
+  file.path = "note/note.md";
+  app.trigger("rename", file, "note.md");
+  await until(() => /in an excluded folder/.test(root.textContent), "the message");
+  assert.ok(!button(root, "Turn on"));
+  assert.strictEqual(toggle(plugin), false);
+  file.path = "notes/note.md";
+  app.trigger("rename", file, "note/note.md");
+  await listed(root, 1);
+});
+
+test("a preset in the properties applies, and an unknown one is named", async (t) => {
+  const { plugin, app, root } = await open(t, "We utilize it.");
+  await listed(root, 1);
+  const seen = [];
+  const { check } = plugin.engine;
+  plugin.engine.check = (text, settings, options) => (seen.push(settings.presets[0]), check.call(plugin.engine, text, settings, options));
+  app.properties("note.md", { "slop-chop": "plain" });
+  await until(() => seen.includes("plain"), "a check with the preset");
+  assert.ok(!/There is no preset/.test(root.textContent));
+  app.properties("note.md", { "slop-chop": "gone" });
+  await until(() => /There is no preset named “gone”, so this note uses your settings\./.test(root.textContent), "the line");
+  await until(() => seen.at(-1) === "cleaver", "a check with the settings");
+  app.properties("note.md", { "slop-chop": true });
+  await until(() => !/There is no preset/.test(root.textContent), "the line to go");
+});
+
+test("reading view follows the property too", async (t) => {
+  const { app, root } = await open(t, "We utilize it.", { mode: "preview" });
+  await listed(root, 1);
+  app.properties("note.md", { "slop-chop": "off" });
+  await until(() => /^Checking is off/.test(root.textContent), "the message");
+  app.properties("note.md", {});
+  await listed(root, 1);
+});
+
+test("the Review button in the panel opens the list of changes", async (t) => {
+  const { plugin, cm, root } = await open(t, `${LONG}We utilize it.`);
+  await listed(root, 1);
+  await button(root, "Review").click();
+  await until(() => !plugin.chopper.running && obsidian.opened, "the window");
+  assert.strictEqual(cm.state.doc.toString(), `${LONG}We utilize it.`);
+  await obsidian.opened.contentEl.all("button")[0].click();
+  assert.strictEqual(cm.state.doc.toString(), `${LONG}We use it.`);
+});

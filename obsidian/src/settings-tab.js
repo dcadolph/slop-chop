@@ -2,6 +2,7 @@
 "use strict";
 
 const { PluginSettingTab, Setting } = require("obsidian");
+const { addFolders, addIgnored } = require("./leave-alone");
 const { addSample } = require("./sample");
 const { parsePairs, parseWords } = require("./settings");
 
@@ -45,6 +46,7 @@ class SlopChopSettingTab extends PluginSettingTab {
       "underline",
     );
     this.addSwitch("Show the score in the status bar", "Click it to open the panel.", "statusBar");
+    this.addSwitch("Always review first", "Lists what a chop would change, so you can leave some out.", "alwaysReview");
 
     new Setting(containerEl).setName("Voice").setHeading();
     this.addList("Always keep", "Words and phrases to leave alone, one per line.", "voiceKeep", "robust regression", parseWords);
@@ -56,6 +58,10 @@ class SlopChopSettingTab extends PluginSettingTab {
       parsePairs,
     );
     this.addList("Avoid", "Words of your own to flag, one per line.", "voiceAvoid", "synergy", parseWords);
+
+    new Setting(containerEl).setName("Leave alone").setHeading();
+    addFolders(containerEl, this.plugin);
+    addIgnored(containerEl, this.plugin);
 
     this.plugin.choices().then(
       ({ presets, dialects }) => {

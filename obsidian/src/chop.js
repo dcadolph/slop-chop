@@ -122,6 +122,36 @@ class Chop {
   }
 }
 
+// mover returns a function that maps a range of before to the same words in after, taking everything
+// between the first and the last difference as one change. A range the change cuts into grows to
+// hold all of it.
+function mover(before, after) {
+  const most = Math.min(before.length, after.length);
+  let head = 0;
+  while (head < most && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < most - head && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
+  const shift = after.length - before.length;
+  const end = before.length - tail;
+  return ({ from, to }) => ({
+    from: from <= head ? from : from >= end ? from + shift : head,
+    to: to >= end ? to + shift : to <= head ? to : after.length - tail,
+  });
+}
+
+// carryTicks returns which edits of the next plan are ticked. An edit someone unticked stays that
+// way where it still makes the same change in the same place, or among the same words.
+function carryTicks(plan, ticked, next) {
+  const move = mover(plan.text, next.text);
+  const declined = new Chop(plan.text, plan.edits)
+    .describe()
+    .map((c, i) => ({ ...c, from: move({ from: plan.edits[i].start, to: plan.edits[i].end }).from }))
+    .filter((_, i) => !ticked[i]);
+  return new Chop(next.text, next.edits).describe().map((c, i) => !declined.some((d) =>
+    d.was === c.was && d.now === c.now
+      && (d.from === next.edits[i].start || (d.left === c.left && d.right === c.right))));
+}
+
 // contextBefore returns the words on the same line before at, about most characters of them.
 function contextBefore(text, at, most = CONTEXT) {
   if (at === 0) return "";
@@ -151,5 +181,6 @@ function summary({ fixed, changed, left, before, after }) {
 }
 
 module.exports = {
-  Chop, applyChanges, canFix, contextAfter, contextBefore, isTell, needYou, plural, summary, touches, within,
+  Chop, applyChanges, canFix, carryTicks, contextAfter, contextBefore, isTell, mover, needYou, plural, summary, touches,
+  within,
 };

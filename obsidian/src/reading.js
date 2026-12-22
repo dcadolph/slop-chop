@@ -25,16 +25,25 @@ class Reading {
 
   // load reads the note and checks it. The last answer stays until the new one is in.
   async load() {
-    const { app, engine } = this.plugin;
+    const { app, engine, scope } = this.plugin;
     const version = ++this.version;
+    engine.changed(this, version);
     this.error = null;
+    this.sign = scope.sign(this.file);
+    if (scope.of(this.file).off) {
+      this.tells = [];
+      this.result = null;
+      this.onChange();
+      return;
+    }
     this.running++;
     this.onChange();
     try {
       await engine.start();
       if (engine.mode !== "worker") return;
+      const settings = await this.plugin.engineSettings(this.file);
       const text = await app.vault.cachedRead(this.file);
-      const answer = await engine.check(text, this.plugin.engineSettings(), { key: this, version });
+      const answer = await engine.check(text, settings, { key: this, version });
       if (!answer) return;
       this.text = text;
       this.tells = this.plugin.accept(this.file, text, answer.findings).map((finding) => this.placed(finding));

@@ -29,6 +29,12 @@ class StatusBar {
   // render writes the score, or hides the item when there is nothing to say.
   render() {
     const state = this.current.state();
+    if (state.status === "off") {
+      this.el.setText("Slop off");
+      this.el.setAttribute("aria-label", "Checking is off for this note.");
+      this.el.toggle(true);
+      return;
+    }
     if (state.status !== "ready") {
       this.el.toggle(false);
       return;

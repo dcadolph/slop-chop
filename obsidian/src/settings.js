@@ -10,6 +10,8 @@ const DEFAULT_SETTINGS = {
   voiceAvoid: "",
   underline: true,
   statusBar: true,
+  alwaysReview: false,
+  excluded: [],
   ignored: {},
 };
 

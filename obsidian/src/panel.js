@@ -22,6 +22,8 @@ const ABOUT = "How dense this note is with stock phrasing, from 0 to 100. It can
 // MESSAGES are the panel's words when there is no list to show.
 const MESSAGES = {
   none: "Open a note to check it.",
+  off: "Checking is off for this note.",
+  folder: "This note is in an excluded folder, so it is not checked. You can change that in settings.",
   manual: "Checking as you write is off, because the engine could not start in the background. You can still chop the note.",
   starting: "Starting the engine…",
   checking: "Checking…",
@@ -57,9 +59,10 @@ function sentence(text) {
 
 // Panel draws the panel into a page element.
 class Panel {
-  // constructor takes the element, what to follow, and what the chop button does.
-  constructor(root, current, chop) {
-    Object.assign(this, { root, current, chop });
+  // constructor takes the element, what to follow, and what the buttons for the whole note do: chop,
+  // review, and turnOn.
+  constructor(root, current, { chop, review, turnOn }) {
+    Object.assign(this, { root, current, chop, review, turnOn });
     this.file = null;
     this.actions = null;
     this.open = new Set();
@@ -118,8 +121,10 @@ class Panel {
   }
 
   // drawMessage draws the panel with one sentence in place of the list.
-  drawMessage({ status, message }) {
-    this.add(this.root, "p", "slop-chop-message", status === "failed" ? sentence(message) : MESSAGES[status]);
+  drawMessage({ status, message, folder }) {
+    const words = status === "failed" ? sentence(message) : MESSAGES[folder ? "folder" : status];
+    this.add(this.root, "p", "slop-chop-message", words);
+    if (status === "off" && !folder) this.button(this.root, "Turn on", "mod-cta", this.turnOn);
     if (status === "manual") this.button(this.root, "Chop note", "mod-cta", this.chop);
     if (status === "failed") this.button(this.root, "Try again", "", () => this.current.retry());
   }
@@ -139,6 +144,9 @@ class Panel {
     }
     this.drawAbout(head, score);
     add(head, "p", "slop-chop-count", `${tells} in ${state.score.words} ${state.score.words === 1 ? "word" : "words"}`);
+    if (state.unknown) {
+      add(head, "p", "slop-chop-count", `There is no preset named “${clip(state.unknown)}”, so this note uses your settings.`);
+    }
     this.drawChop(head, state.tells);
     if (count === 0 && !short && state.band === "low") {
       add(root, "p", "slop-chop-message", groups.length > 0 ? "This one reads clean." : "Nothing to chop. This one reads clean.");
@@ -160,15 +168,18 @@ class Panel {
     if (this.about) this.add(head, "p", "slop-chop-count", ABOUT);
   }
 
-  // drawChop adds the button that chops the note, with how many tells that fixes. A note with only
-  // cleanup left has that counted.
+  // drawChop adds the button that chops the note, with how many tells that fixes, and the one that
+  // shows the changes first. A note with only cleanup left has that counted.
   drawChop(head, tells) {
     const fixable = tells.filter((t) => canFix(t.finding));
     const count = fixable.filter((t) => isTell(t.finding)).length;
     const label = count === 0 && fixable.length > 0 ? `Tidy ${fixable.length}` : `Chop ${count}`;
-    const button = this.button(head, label, "mod-cta slop-chop-main", this.chop);
+    const row = this.add(head, "div", "slop-chop-main");
+    const button = this.button(row, label, "mod-cta", this.chop);
     button.setAttribute("aria-label", `Chop note: ${label}`);
-    button.disabled = fixable.length === 0;
+    const review = this.button(row, "Review", "", this.review);
+    review.setAttribute("aria-label", "Review and chop note");
+    button.disabled = review.disabled = fixable.length === 0;
   }
 
   // drawGroup adds one group. Cleanup stays closed until someone opens it.
@@ -324,7 +335,11 @@ class PanelView extends ItemView {
   // onOpen draws the panel and keeps it current.
   async onOpen() {
     const { current } = this.plugin;
-    this.panel = new Panel(this.contentEl, current, () => this.plugin.chopNote(current.view));
+    this.panel = new Panel(this.contentEl, current, {
+      chop: () => this.plugin.chopNote(current.view),
+      review: () => this.plugin.chopNote(current.view, true),
+      turnOn: () => this.plugin.setChecking(current.view.file, true),
+    });
     this.stop = current.listen(() => this.panel.render());
   }
 

@@ -2,10 +2,11 @@
 "use strict";
 
 const { Notice } = require("obsidian");
-const { Chop, isTell, needYou, summary, touches, within } = require("./chop");
+const { Chop, isTell, mover, needYou, summary, touches, within } = require("./chop");
 const { ChangesModal } = require("./changes-modal");
 const { Note } = require("./note");
 const { NOTICE_MS, showNotice } = require("./notice");
+const { ReviewModal } = require("./review-modal");
 
 // WAIT_MS is how long a chop may take before a notice says it is running.
 const WAIT_MS = 500;
@@ -17,8 +18,8 @@ function inside(findings, ranges) {
 
 // Chopper runs chops for the plugin.
 class Chopper {
-  // constructor takes the app, the engine client, a function that returns the engine settings in
-  // force, the ignored tells, and what opens the panel.
+  // constructor takes the app, the engine client, a function that resolves with the engine settings
+  // for a file, the ignored tells, and what opens the panel.
   constructor(app, engine, settings, ignores, openPanel) {
     this.app = app;
     this.engine = engine;
@@ -27,17 +28,25 @@ class Chopper {
     this.openPanel = openPanel;
     this.running = false;
     this.offers = new Set();
+    this.reviewing = null;
   }
 
   // chop chops the note an owner shows. With ranges it changes nothing outside them, though it
-  // reads the whole note, so a selection inside code or a heading is known for what it is.
-  async chop(owner, ranges = null) {
+  // reads the whole note, so a selection inside code or a heading is known for what it is. With
+  // review it lists the changes first and makes the ones that stay ticked.
+  async chop(owner, ranges = null, review = false) {
     if (this.running) return;
     this.running = true;
     let waiting = null;
-    const timer = setTimeout(() => (waiting = new Notice("Chopping…", 0)), WAIT_MS);
+    const timer = setTimeout(() => (waiting = new Notice(review ? "Checking…" : "Chopping…", 0)), WAIT_MS);
     try {
-      await this.run(new Note(this.app, owner), ranges);
+      const note = new Note(this.app, owner);
+      const plan = await this.plan(note, await note.read(), ranges);
+      if (plan.edits.length === 0) this.nothing(plan);
+      else if (review) this.review(note, plan);
+      else if (!(await this.apply(note, plan))) {
+        new Notice("The note changed during the chop, so nothing was applied. Try again.");
+      }
     } catch (err) {
       new Notice("Could not chop: " + ((err && err.message) || err));
     } finally {
@@ -47,38 +56,70 @@ class Chopper {
     }
   }
 
-  // run does the work of chop.
-  async run(note, ranges) {
-    const text = await note.read();
-    const settings = this.settings();
+  // plan works out what a chop of text would change. edits are the changes to make, and whole says
+  // whether they are all the engine would make.
+  async plan(note, text, ranges) {
+    const settings = await this.settings(note.file);
     const found = await this.engine.check(text, settings, { fix: true });
-    const path = note.file && note.file.path;
-    const { shown, ignored } = this.ignores.split(path, text, found.findings);
+    const { shown, ignored } = this.ignores.split(note.file && note.file.path, text, found.findings);
     const all = found.edits || [];
     const edits = all.filter((e) => (!ranges || within(ranges, e)) && !ignored.some((f) => touches(e, f)));
-    if (edits.length === 0) {
-      const scope = ranges ? inside(shown, ranges) : shown;
-      const left = needYou(scope.filter(isTell).length);
-      if (left) showNotice(`Nothing to fix by itself. ${left}`, { Show: () => this.openPanel() });
-      else new Notice("Nothing to chop.");
-      return;
-    }
-    const chop = new Chop(text, edits);
+    return { text, ranges, settings, found, shown, edits, whole: edits.length === all.length };
+  }
+
+  // nothing says that a chop has nothing to change, and how many tells need the writer.
+  nothing({ ranges, shown }) {
+    const scope = ranges ? inside(shown, ranges) : shown;
+    const left = needYou(scope.filter(isTell).length);
+    if (left) showNotice(`Nothing to fix by itself. ${left}`, { Show: () => this.openPanel() });
+    else new Notice("Nothing to chop.");
+  }
+
+  // review opens the window that lists the changes of a plan.
+  review(note, plan) {
+    const modal = new ReviewModal(this.app, plan, {
+      apply: (now, ticked) => this.apply(note, now, ticked),
+      replan: async (old) => {
+        const text = await note.read();
+        if (text === old.text) return old;
+        return this.plan(note, text, old.ranges && old.ranges.map(mover(old.text, text)));
+      },
+      closed: () => (this.reviewing = null),
+    });
+    this.reviewing = { note, modal };
+    modal.open();
+  }
+
+  // moved hears that a note may have changed, for a review of it that is open.
+  moved(file) {
+    if (this.reviewing && this.reviewing.note.is(file)) this.reviewing.modal.refresh();
+  }
+
+  // apply makes the ticked changes of a plan, all of them unless told, and shows the notice. It
+  // reports whether the note still read as planned.
+  async apply(note, plan, ticked = plan.edits.map(() => true)) {
+    const { edits, found, ranges, shown, text } = plan;
+    const chosen = edits.filter((_, i) => ticked[i]);
+    const declined = edits.filter((_, i) => !ticked[i]);
+    const chop = new Chop(text, chosen);
     // A partial chop leaves a text the engine has not read yet.
-    const after = edits.length === all.length ? found.after : await this.engine.check(chop.text(), settings);
-    if (!(await note.apply(text, chop.changes()))) {
-      new Notice("The note changed during the chop, so nothing was applied. Try again.");
-      return;
-    }
-    const left = this.ignores.split(path, chop.text(), after.findings).shown;
+    const after = plan.whole && declined.length === 0 ? found.after : await this.engine.check(chop.text(), plan.settings);
+    if (!(await note.apply(text, chop.changes()))) return false;
+    const left = this.ignores.split(note.file && note.file.path, chop.text(), after.findings).shown;
     const remaining = ranges ? inside(left, ranges.map((r) => chop.after(r))) : left;
+    // A change someone turned down needs nothing more from them.
+    const settled = declined.map((e) => {
+      const { from, to } = chop.after({ from: e.start, to: e.end });
+      return { start: from, end: to };
+    });
     this.offer(note, chop, summary({
       fixed: chop.fixed(shown),
-      changed: edits.length,
-      left: remaining.filter(isTell).length,
+      changed: chosen.length,
+      left: remaining.filter((f) => isTell(f) && !settled.some((e) => touches(e, f))).length,
       before: found.score.value,
       after: after.score.value,
     }));
+    return true;
   }
 
   // offer shows the notice of a chop. Its Undo works only while the note reads as the chop left
@@ -122,6 +163,7 @@ class Chopper {
   close() {
     for (const offer of this.offers) clearTimeout(offer.timer);
     this.offers.clear();
+    if (this.reviewing) this.reviewing.modal.close();
   }
 
   // watching reports whether any notice could still undo a chop of file.
