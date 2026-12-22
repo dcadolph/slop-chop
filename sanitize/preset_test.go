@@ -101,3 +101,17 @@ func TestPlainPresetWellFormed(t *testing.T) {
 		}
 	}
 }
+
+// TestPresetsAbout checks that every built-in preset says what it does.
+func TestPresetsAbout(t *testing.T) {
+	t.Parallel()
+	infos := Presets()
+	if len(infos) != len(PresetNames()) || len(infos) != len(presetAbout) {
+		t.Errorf("got %d presets and %d descriptions for %d names", len(infos), len(presetAbout), len(PresetNames()))
+	}
+	for _, info := range infos {
+		if info.About == "" {
+			t.Errorf("preset %q has no description", info.Name)
+		}
+	}
+}

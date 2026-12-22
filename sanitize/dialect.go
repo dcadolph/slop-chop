@@ -23,6 +23,11 @@ const (
 	DialectBritish Dialect = "british"
 )
 
+// Dialects lists the spelling variants a profile can enforce.
+func Dialects() []Dialect {
+	return []Dialect{DialectAmerican, DialectBritish}
+}
+
 // dialectData is the embedded spelling word list.
 //
 //go:embed dialect.json

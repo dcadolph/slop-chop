@@ -65,7 +65,7 @@ ESBUILD := esbuild@0.25.5
 ## plugin can run it inside a worker, and the bundle needs no filesystem access.
 obsidian: wasm
 	mkdir -p obsidian/dist obsidian/engine
-	cp obsidian/manifest.json obsidian/versions.json obsidian/dist/
+	cp obsidian/manifest.json obsidian/versions.json obsidian/styles.css obsidian/dist/
 	{ printf 'module.exports = function () {\n'; cat docs/assets/wasm_exec.js; printf '};\n'; } > obsidian/engine/runtime.js
 	printf 'module.exports = "%s";\n' "$$(gzip -9 -n -c docs/assets/slop-chop.wasm | base64 | tr -d '\n')" > obsidian/engine/payload.js
 	npx -y $(ESBUILD) obsidian/main.js --bundle --minify --format=cjs --platform=browser --target=es2022 \

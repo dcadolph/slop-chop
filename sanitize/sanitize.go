@@ -48,6 +48,8 @@ type Sanitizer struct {
 	// allow holds the lower-cased single-word allow entries, or nil when there are none.
 	// The rules carry their own copy, and the step voice rule reads this one.
 	allow map[string]bool
+	// keepHeadings leaves headings unedited when set. KeepHeadings sets it.
+	keepHeadings bool
 }
 
 // New compiles the profile into a Sanitizer.
@@ -253,7 +255,7 @@ func (s *Sanitizer) applyTidy(text string) string {
 func (s *Sanitizer) applyRules(text string, tidy bool) string {
 	out := text
 	grams := newGramIndex(out)
-	protected := sync.OnceValue(func() [][2]int { return s.protectedRanges(out, grams) })
+	protected := sync.OnceValue(func() [][2]int { return s.fixRanges(out, grams) })
 	for _, r := range s.rules {
 		if !r.rewrite || r.tidy != tidy {
 			continue
@@ -262,10 +264,20 @@ func (s *Sanitizer) applyRules(text string, tidy bool) string {
 		if next != out {
 			out = next
 			grams = newGramIndex(out)
-			protected = sync.OnceValue(func() [][2]int { return s.protectedRanges(out, grams) })
+			protected = sync.OnceValue(func() [][2]int { return s.fixRanges(out, grams) })
 		}
 	}
 	return out
+}
+
+// fixRanges returns every byte range a rewrite must not touch: the protected ranges, and the
+// headings when the sanitizer keeps them.
+func (s *Sanitizer) fixRanges(text string, grams *gramIndex) [][2]int {
+	ranges := s.protectedRanges(text, grams)
+	if s.keepHeadings {
+		ranges = mergeRanges(append(ranges, headingRanges(text)...))
+	}
+	return ranges
 }
 
 // protectedRanges returns every byte range the rules must not touch: code, Markdown

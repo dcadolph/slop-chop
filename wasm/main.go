@@ -89,6 +89,7 @@ func main() {
 	js.Global().Set("slopVersion", js.FuncOf(engineVersion))
 	js.Global().Set("slopEditor", js.FuncOf(editor))
 	js.Global().Set("slopCheck", js.FuncOf(check))
+	js.Global().Set("slopChoices", js.FuncOf(choices))
 	select {}
 }
 
@@ -203,6 +204,8 @@ type checkFinding struct {
 	Weight float64 `json:"weight"`
 	// Reason says in plain words why the rule fired.
 	Reason string `json:"reason"`
+	// Heading reports that the finding sits in a heading, which a chop leaves alone.
+	Heading bool `json:"heading"`
 }
 
 // checkSide is the reading of one text: its findings and its score.
@@ -220,6 +223,8 @@ type checkResult struct {
 	checkSide
 	// Output is the chopped text when Fix was asked for.
 	Output *string `json:"output,omitempty"`
+	// Edits turn the text into Output, in text order, when Fix was asked for.
+	Edits []sanitize.Edit `json:"edits,omitempty"`
 	// After is the reading of Output when Fix was asked for.
 	After *checkSide `json:"after,omitempty"`
 }
@@ -230,10 +235,12 @@ func readSide(s *sanitize.Sanitizer, text string, found []sanitize.Finding, scor
 	if err != nil {
 		return checkSide{}, err
 	}
+	headings := sanitize.InHeading(text, found)
 	findings := make([]checkFinding, len(found))
 	for i, f := range found {
 		findings[i] = checkFinding{
 			Finding: f, UTF16Span: spans[i], Weight: s.Weight(f.Rule), Reason: sanitize.Reason(f.Rule),
+			Heading: headings[i],
 		}
 	}
 	return checkSide{Findings: findings, Score: score, Band: score.Band()}, nil
@@ -242,7 +249,7 @@ func readSide(s *sanitize.Sanitizer, text string, found []sanitize.Finding, scor
 // check reads a note for an editor that marks it as it is written. It takes one JSON string
 // argument shaped like checkRequest and returns a JSON string shaped like checkResult, or
 // {"error": "..."} when the request or the settings do not hold up. The findings and the score
-// come from one pass.
+// come from one pass. A fix leaves headings alone, since other notes link to them by their text.
 func check(_ js.Value, args []js.Value) any {
 	if len(args) != 1 {
 		return errJSON(errors.Join(ErrRequest, errors.New("slopCheck takes one JSON argument")))
@@ -263,7 +270,7 @@ func check(_ js.Value, args []js.Value) any {
 		}
 		return marshal(checkResult{checkSide: side})
 	}
-	r := s.Review(req.Text)
+	r := s.KeepHeadings().Review(req.Text)
 	before, err := readSide(s, req.Text, r.Findings, r.Score)
 	if err != nil {
 		return errJSON(err)
@@ -272,7 +279,22 @@ func check(_ js.Value, args []js.Value) any {
 	if err != nil {
 		return errJSON(err)
 	}
-	return marshal(checkResult{checkSide: before, Output: &r.Output, After: &after})
+	return marshal(checkResult{
+		checkSide: before, Output: &r.Output, Edits: sanitize.Edits(req.Text, r.Output), After: &after,
+	})
+}
+
+// choicesResult is what slopChoices returns, encoded as JSON.
+type choicesResult struct {
+	// Presets are the built-in presets with what each does.
+	Presets []sanitize.PresetInfo `json:"presets"`
+	// Dialects are the spelling variants.
+	Dialects []sanitize.Dialect `json:"dialects"`
+}
+
+// choices returns what a settings page offers, so the page holds no list of its own.
+func choices(_ js.Value, _ []js.Value) any {
+	return marshal(choicesResult{Presets: sanitize.Presets(), Dialects: sanitize.Dialects()})
 }
 
 // scoreResult is what slopScore returns, encoded as JSON.

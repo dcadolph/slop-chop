@@ -25,16 +25,33 @@ func UTF16Spans(text string, findings []Finding) ([]UTF16Span, error) {
 		return nil, fmt.Errorf("%w: findings out of offset order", ErrLocate)
 	}
 	spans := make([]UTF16Span, len(findings))
-	pos, units := 0, 0
+	at := utf16Counter{text: text}
 	for i, f := range findings {
 		if f.Offset < 0 || f.Offset+len(f.Match) > len(text) {
 			return nil, fmt.Errorf("%w: match outside %d bytes of text", ErrLocate, len(text))
 		}
-		units += utf16Len(text[pos:f.Offset])
-		pos = f.Offset
-		spans[i] = UTF16Span{Start: units, End: units + utf16Len(f.Match)}
+		start := at.units(f.Offset)
+		spans[i] = UTF16Span{Start: start, End: start + utf16Len(f.Match)}
 	}
 	return spans, nil
+}
+
+// utf16Counter converts byte offsets of a text to UTF-16 units in one forward pass, so the
+// offsets must be asked for in order.
+type utf16Counter struct {
+	// text is the text the offsets index.
+	text string
+	// pos is the last offset asked for.
+	pos int
+	// count is the number of units before pos.
+	count int
+}
+
+// units returns how many UTF-16 units come before offset.
+func (c *utf16Counter) units(offset int) int {
+	c.count += utf16Len(c.text[c.pos:offset])
+	c.pos = offset
+	return c.count
 }
 
 // utf16Len returns how many UTF-16 units s takes. A rune outside the basic plane, such as an

@@ -12,10 +12,10 @@ make obsidian
 ```
 
 This builds the wasm engine, gzips it, and bundles it with the plugin source into
-`obsidian/dist/`: a self-contained `main.js` plus `manifest.json` and `versions.json`. The
+`obsidian/dist/`: a self-contained `main.js` plus `styles.css`, `manifest.json`, and `versions.json`. The
 plugin decodes the engine in memory and runs it in a Web Worker, so it never reads the
 filesystem and a long note never blocks typing. Test the built plugin with
-`node --test obsidian/test/engine.test.js obsidian/test/bundle.test.js`. Releases are built and attested by the release workflow in
+`node --test obsidian/test/*.test.js`. Releases are built and attested by the release workflow in
 [dcadolph/slop-chop-obsidian](https://github.com/dcadolph/slop-chop-obsidian).
 
 ## Install
@@ -31,13 +31,20 @@ Then turn on slop-chop under Settings, Community plugins.
 ## Use
 
 - **Chop note.** The scissors ribbon icon, or the "slop-chop: Chop note" command, chops the
-  whole note in place.
-- **Chop selection.** The "slop-chop: Chop selection" command chops the selected text, or the
-  whole note when nothing is selected. Bind it to a hotkey under Settings, Hotkeys.
+  whole note.
+- **Chop selection.** The "slop-chop: Chop selection" command chops the selected text and
+  nothing outside it. Bind it to a hotkey under Settings, Hotkeys.
 
-Each chop shows the slop score before and after.
+A chop changes only the words it fixes, in one undo step. The notice says how many tells it
+fixed, how the slop score moved, and how many need you. **Show changes** lists each change with
+a button to put it back, and **Undo** takes them all back.
 
-## Your voice
+A chop never changes code, properties, math, tags, link targets, or headings. Other notes link
+to a heading by its text, so a reworded heading would break those links.
 
-In the plugin settings, set the preset and your voice: keep, prefer, and avoid. They apply to
-every chop, the same three lists as the [command line and web app](https://slop-chop.com/VOICE.html).
+## Settings
+
+- **Preset** sets how hard a chop cuts.
+- **Spelling** rewrites words to American or British spelling. It is off at first.
+- **Voice** holds the words to always keep, your own swaps, and your own words to flag, the same
+  three lists as the [command line and web app](https://slop-chop.com/VOICE.html).

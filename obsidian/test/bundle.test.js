@@ -5,15 +5,16 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { obsidian, notices, ThreadWorker } = require("./stubs");
+const { obsidian, notices, shown, Editor, MarkdownView, ThreadWorker } = require("./stubs");
 
 const SlopChop = require(path.join(__dirname, "..", "dist", "main.js"));
 const CLEAVER = { presets: ["cleaver"], dialect: "", voice: {} };
 
 // open loads the plugin the way the app does. Without a Worker it falls back to this thread.
-async function open(t, WorkerClass) {
+async function open(t, WorkerClass = ThreadWorker, saved = null) {
   globalThis.Worker = WorkerClass;
-  const plugin = new SlopChop();
+  notices.length = shown.length = 0;
+  const plugin = new SlopChop(saved);
   await plugin.onload();
   t.after(() => {
     plugin.onunload();
@@ -65,13 +66,19 @@ test("positions hold beside emoji, accents, curly quotes, and CRLF", async (t) =
   }
 });
 
-test("a chop returns the text, both scores, and what is left", async (t) => {
-  const plugin = await open(t, ThreadWorker);
-  const text = "In summary, we delve into a robust plan that will leverage the team.\n";
-  const res = await plugin.chop(text);
-  assert.strictEqual(res.error, undefined);
+test("a chop returns the edits that make its text, both scores, and what is left", async (t) => {
+  const plugin = await open(t);
+  const text = "😀 In summary, we delve into a robust plan that will leverage the team.\n";
+  const res = await plugin.engine.check(text, CLEAVER, { fix: true });
+  let out = "";
+  let last = 0;
+  for (const e of res.edits) {
+    out += text.slice(last, e.start) + e.text;
+    last = e.end;
+  }
+  assert.strictEqual(out + text.slice(last), res.output);
   assert.notStrictEqual(res.output, text);
-  assert.ok(res.after < res.before, `score went ${res.before} to ${res.after}`);
+  assert.ok(res.after.score.value < res.score.value);
 });
 
 test("settings change the answer, and a bad one is an error", async (t) => {
@@ -86,13 +93,12 @@ test("settings change the answer, and a bad one is an error", async (t) => {
 });
 
 test("a blocked worker falls back to this thread and says so once", async (t) => {
-  notices.length = 0;
   const plugin = await open(t, BlockedWorker);
   t.after(() => delete globalThis.slopCheck);
   assert.strictEqual(plugin.engine.mode, "main");
-  const res = await plugin.chop("We delve into a robust plan.");
-  assert.strictEqual(res.error, undefined);
-  await plugin.chop("We delve into it again.");
+  for (const text of ["We delve into a robust plan.", "We delve into it again."]) {
+    assert.ok((await plugin.engine.check(text, CLEAVER)).findings.length > 0);
+  }
   assert.strictEqual(notices.length, 1);
 });
 
@@ -101,4 +107,227 @@ test("the command ids people bound hotkeys to are kept", async (t) => {
   const ids = plugin.commands.map((c) => c.id);
   assert.ok(ids.includes("chop-note") && ids.includes("chop-selection"));
   assert.ok(plugin instanceof obsidian.Plugin);
+});
+
+// SLOPPY is a note with tells in its prose, its headings, its code, and its properties.
+const SLOPPY = `---
+title: A robust plan
+---
+# Delve into a robust plan
+
+In summary, we delve into a robust plan — it works. See [[A robust plan#Delve into it|the robust note]].
+
+Leverage the team
+---
+
+\`\`\`
+a robust; plan
+\`\`\`
+
+We utilize it. ^robust-id
+`;
+
+// show puts a note in front in an editor.
+function show(plugin, text, selections) {
+  return plugin.app.show(new MarkdownView({ path: "note.md" }, new Editor(text, selections)));
+}
+
+// command runs a command the way the palette does and waits for the chop to finish.
+async function command(plugin, id) {
+  const { checkCallback, editorCheckCallback } = plugin.commands.find((c) => c.id === id);
+  const run = (checking) =>
+    checkCallback
+      ? checkCallback(checking)
+      : editorCheckCallback(checking, plugin.app.front.editor, plugin.app.front);
+  if (!run(true)) return false;
+  run(false);
+  await settled(plugin);
+  return true;
+}
+
+// settled waits for the chop that is running.
+async function settled(plugin) {
+  while (plugin.chopper.running) await new Promise((r) => setTimeout(r, 5));
+}
+
+// press clicks a button of the last notice by its label.
+async function press(label) {
+  const button = shown.at(-1).buttons.find((b) => b.textContent === label);
+  assert.ok(button, `no ${label} button`);
+  await button.click();
+}
+
+test("Chop note makes one step of small edits and one undo restores the note", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, SLOPPY);
+  assert.ok(await command(plugin, "chop-note"));
+  assert.strictEqual(editor.dispatched.length, 1);
+  assert.strictEqual(editor.dispatched[0].userEvent, "slop-chop");
+  assert.ok(editor.dispatched[0].changes.every((c) => c.to - c.from < 30), "an edit covers too much");
+  for (const same of [
+    "title: A robust plan\n",
+    "# Delve into a robust plan\n",
+    "[[A robust plan#Delve into it|",
+    "Leverage the team\n---\n",
+    "a robust; plan\n",
+    " ^robust-id",
+  ]) {
+    assert.ok(editor.text.includes(same), `${same} changed in ${editor.text}`);
+  }
+  assert.ok(!editor.text.includes("we delve") && !editor.text.includes("utilize"));
+  assert.match(notices.at(-1), /^Chopped \d+ tells\. Slop \d+ → \d+\. \d+ need you\.$/);
+  editor.undo();
+  assert.strictEqual(editor.text, SLOPPY);
+});
+
+test("Undo in the notice restores the note and goes once the note changes", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, SLOPPY);
+  await command(plugin, "chop-note");
+  assert.strictEqual(shown.at(-1).buttons.length, 2);
+  await press("Undo");
+  assert.strictEqual(editor.text, SLOPPY);
+
+  await command(plugin, "chop-note");
+  const { body } = shown.at(-1);
+  const chopped = editor.text;
+  editor.type(chopped + "more");
+  assert.deepStrictEqual(body.all("button").map((b) => b.textContent), ["Show changes"]);
+  await press("Undo");
+  assert.strictEqual(editor.text, chopped + "more", "a late undo changed the note");
+});
+
+test("Show changes puts one change back, and Undo still takes the rest", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, "We delve into it.\n\nWe utilize a robust tool.\n");
+  await command(plugin, "chop-note");
+  const chopped = editor.text;
+  await press("Show changes");
+  const rows = obsidian.opened.contentEl.all("li");
+  const row = rows.find((r) => r.all("del")[0].textContent === "utilize");
+  assert.ok(row, "utilize is not listed");
+  assert.match(row.textContent, /^We utilize/);
+  await row.all("button")[0].click();
+  assert.strictEqual(editor.text, chopped.replace(row.all("ins")[0].textContent, "utilize"));
+  assert.ok(row.all("button")[0].disabled);
+  await press("Undo");
+  assert.strictEqual(editor.text, "We delve into it.\n\nWe utilize a robust tool.\n");
+});
+
+test("Show changes refuses once the note has moved on", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, "We delve into it.\n");
+  await command(plugin, "chop-note");
+  await press("Show changes");
+  editor.type("Something else.");
+  const [button] = obsidian.opened.contentEl.all("button");
+  await button.click();
+  assert.strictEqual(editor.text, "Something else.");
+  assert.match(obsidian.opened.contentEl.textContent, /has changed since the chop/);
+});
+
+test("Chop selection stays inside the selection and leaves a selected heading", async (t) => {
+  const plugin = await open(t);
+  const text = "# A robust plan\n\nWe utilize one.\n\nWe utilize two.\n";
+  const from = text.indexOf("We utilize two");
+  const { editor } = show(plugin, text, [[from + 15, from]]);
+  assert.ok(await command(plugin, "chop-selection"));
+  assert.strictEqual(editor.text, "# A robust plan\n\nWe utilize one.\n\nWe use two.\n");
+  assert.match(notices.at(-1), /^Chopped 1 tell\./);
+
+  editor.selections = [[2, 15]];
+  const before = editor.text;
+  await command(plugin, "chop-selection");
+  assert.strictEqual(editor.text, before);
+  assert.match(notices.at(-1), /^Nothing to fix by itself\. 1 needs you\.$/);
+
+  editor.selections = [[4, 4]];
+  assert.strictEqual(await command(plugin, "chop-selection"), false, "nothing is selected");
+});
+
+test("typing during a chop leaves the note alone", async (t) => {
+  const plugin = await open(t);
+  const { editor } = show(plugin, SLOPPY);
+  const running = command(plugin, "chop-note");
+  await new Promise((r) => setImmediate(r));
+  editor.type(SLOPPY + "typed");
+  await running;
+  assert.strictEqual(editor.text, SLOPPY + "typed");
+  assert.match(notices.at(-1), /changed during the chop/);
+});
+
+test("reading view chops the saved file and can undo it", async (t) => {
+  const plugin = await open(t);
+  const view = plugin.app.show(new MarkdownView({ path: "note.md" }, new Editor("stale"), "preview"));
+  const text = SLOPPY.replaceAll("\n", "\r\n");
+  plugin.app.files["note.md"] = text;
+  await command(plugin, "chop-note");
+  assert.strictEqual(view.editor.text, "stale");
+  assert.ok(view.saves > 0);
+  assert.ok(!plugin.app.files["note.md"].includes("utilize"));
+  await press("Undo");
+  assert.strictEqual(plugin.app.files["note.md"], text);
+});
+
+test("a clean note, a note of flags, and no note each say so", async (t) => {
+  const plugin = await open(t);
+  assert.strictEqual(await command(plugin, "chop-note"), false);
+  plugin.ribbon();
+  assert.strictEqual(notices.at(-1), "Open a note to chop it.");
+  const { editor } = show(plugin, "The dog ran home.\n");
+  await command(plugin, "chop-note");
+  assert.strictEqual(notices.at(-1), "Nothing to chop.");
+  editor.type("# A robust plan\n");
+  await command(plugin, "chop-note");
+  assert.strictEqual(notices.at(-1), "Nothing to fix by itself. 1 needs you.");
+  assert.strictEqual(editor.dispatched.length, 0);
+});
+
+test("settings saved by 0.55.1 load as they were and still apply", async (t) => {
+  const saved = { preset: "plain", voiceKeep: "robust\n", voicePrefer: "utilize => employ\nvery", voiceAvoid: "synergy" };
+  const plugin = await open(t, ThreadWorker, saved);
+  assert.deepStrictEqual(plugin.settings, { ...saved, dialect: "" });
+  const { editor } = show(plugin, "We utilize a very robust synergy.\n");
+  await command(plugin, "chop-note");
+  assert.strictEqual(editor.text, "We employ a robust synergy.\n");
+});
+
+// page opens the settings page and returns its rows by name once the engine has answered.
+async function page(plugin) {
+  plugin.tab.display();
+  await plugin.choices();
+  await new Promise((r) => setImmediate(r));
+  return Object.fromEntries(plugin.tab.containerEl.rows.map((row) => [row.name, row]));
+}
+
+test("the settings page lists what the engine offers and saves a choice", async (t) => {
+  const plugin = await open(t);
+  const { Preset, Spelling } = await page(plugin);
+  assert.ok(["cleaver", "plain", "procedure"].every((name) => name in Preset.control.options));
+  assert.match(Preset.desc, /strongest/);
+  await Preset.control.pick("plain");
+  assert.match(Preset.desc, /plain English/);
+  assert.deepStrictEqual(Object.keys(Spelling.control.options), ["", "american", "british"]);
+  await Spelling.control.pick("american");
+  assert.strictEqual(plugin.saved.preset, "plain");
+  assert.strictEqual(plugin.saved.dialect, "american");
+});
+
+test("a preset that is gone stays shown as missing", async (t) => {
+  const plugin = await open(t, ThreadWorker, { preset: "gone" });
+  const { Preset } = await page(plugin);
+  assert.strictEqual(Preset.control.value, "gone");
+  assert.strictEqual(Preset.control.options.gone, "gone (missing)");
+  assert.match(Preset.desc, /no longer exists/);
+});
+
+test("a voice line that cannot be read is named and the rest still count", async (t) => {
+  const plugin = await open(t);
+  const { Prefer } = await page(plugin);
+  await Prefer.control.pick("utilize => employ\n=> nothing\na => b => c");
+  const text = plugin.tab.containerEl.textContent;
+  assert.match(text, /Line 2 has nothing before the arrow\. Line 3 has more than one arrow\./);
+  const { editor } = show(plugin, "We utilize it.");
+  await command(plugin, "chop-note");
+  assert.strictEqual(editor.text, "We employ it.");
 });

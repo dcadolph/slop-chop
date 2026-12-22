@@ -1,0 +1,64 @@
+/* slop-chop for Obsidian. Theme variables only, so it fits every theme, light and dark. */
+
+.slop-chop-notice-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}
+
+.slop-chop-problem {
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+}
+
+.slop-chop-problem:empty {
+  display: none;
+}
+
+.slop-chop-list textarea {
+  min-width: 16em;
+  resize: vertical;
+}
+
+.slop-chop-changes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.slop-chop-change {
+  align-items: center;
+  border-top: 1px solid var(--background-modifier-border);
+  display: flex;
+  gap: var(--size-4-3);
+  justify-content: space-between;
+  padding: var(--size-4-2) 0;
+}
+
+.slop-chop-change-text {
+  color: var(--text-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.slop-chop-change-text del {
+  background-color: rgba(var(--color-red-rgb), 0.15);
+  color: var(--text-normal);
+  text-decoration: line-through;
+}
+
+.slop-chop-change-text ins {
+  background-color: rgba(var(--color-green-rgb), 0.15);
+  color: var(--text-normal);
+  text-decoration: none;
+}
+
+.slop-chop-change button {
+  flex-shrink: 0;
+}
+
+.slop-chop-change.is-put-back .slop-chop-change-text {
+  opacity: 0.6;
+}

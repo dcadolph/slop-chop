@@ -57,6 +57,38 @@ func PresetNames() []string {
 	return names
 }
 
+// presetAbout says in one sentence what each built-in preset does, for a settings page.
+//
+//nolint:gochecknoglobals // Immutable lookup.
+var presetAbout = map[string]string{
+	"academic":   "Swaps the stock phrasing of papers and essays for plain wording.",
+	"cleaver":    "The strongest cut. Swaps buzzwords for plain words instead of only flagging them.",
+	"corporate":  "Swaps office jargon for plain wording.",
+	"marketing":  "Swaps the stock phrasing of ads and landing pages for plain wording.",
+	"no-dashes":  "Turns every dash used as an em dash into a comma.",
+	"plain":      "Turns formal, wordy phrasing into plain English.",
+	"procedure":  "For instructions. Flags long sentences and steps in the passive voice.",
+	"typography": "Keeps typeset dashes, curly quotes, and ellipses.",
+}
+
+// PresetInfo names a built-in preset and says what it does.
+type PresetInfo struct {
+	// Name is the name ApplyPresets takes.
+	Name string `json:"name"`
+	// About is one sentence on what the preset does.
+	About string `json:"about"`
+}
+
+// Presets lists the built-in presets with what each does, sorted by name.
+func Presets() []PresetInfo {
+	names := PresetNames()
+	infos := make([]PresetInfo, len(names))
+	for i, name := range names {
+		infos[i] = PresetInfo{Name: name, About: presetAbout[name]}
+	}
+	return infos
+}
+
 // withPreset returns p with pack merged in. Maps take pack's entries where p has none, and
 // slices take the union, so p always wins on a conflict. Booleans, tone, and dialect stay
 // as p has them, since a preset adds rules rather than forcing settings. Flag patterns
