@@ -1,0 +1,43 @@
+/* The score in the status bar. */
+"use strict";
+
+const { summarize } = require("./score");
+
+// StatusBar shows the score of the note in front, and opens the panel on a click.
+class StatusBar {
+  // constructor takes the status bar item, what to follow, and what a click does.
+  constructor(el, current, open) {
+    this.el = el;
+    this.current = current;
+    this.stop = null;
+    el.classList.add("mod-clickable");
+    el.setAttribute("role", "button");
+    el.setAttribute("data-tooltip-position", "top");
+    el.addEventListener("click", open);
+    el.toggle(false);
+  }
+
+  // show turns the item on or off.
+  show(on) {
+    if (on && !this.stop) this.stop = this.current.listen(() => this.render());
+    if (on || !this.stop) return;
+    this.stop();
+    this.stop = null;
+    this.el.toggle(false);
+  }
+
+  // render writes the score, or hides the item when there is nothing to say.
+  render() {
+    const state = this.current.state();
+    if (state.status !== "ready") {
+      this.el.toggle(false);
+      return;
+    }
+    const { band, short, count, tells } = summarize(state);
+    this.el.setText(short ? tells : `Slop ${state.score.value}`);
+    this.el.setAttribute("aria-label", short ? `Too short to score. ${tells}.` : `${band}. ${tells}.`);
+    this.el.toggle(!short || count > 0);
+  }
+}
+
+module.exports = { StatusBar };

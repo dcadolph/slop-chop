@@ -15,13 +15,16 @@ const SLOW_MS = 300;
 const AT_ONCE_MS = 30;
 
 // Live runs the checks. fileOf returns the file an editor state shows, or null. accept takes a
-// file, its text, and its findings and returns the ones to show.
+// file, its text, and its findings and returns the ones to show. Each note keeps the score of its
+// last whole check, and onChange hears a note's key when there is something new to show for it.
 class Live {
   constructor({ engine, settings, fileOf, accept, clock = performance }) {
     Object.assign(this, { engine, settings, fileOf, accept, clock });
     this.notes = new Map();
     this.ready = false;
     this.enabled = true;
+    this.followed = null;
+    this.onChange = () => {};
     this.settingsTimer = null;
   }
 
@@ -41,7 +44,7 @@ class Live {
     const key = this.keyOf(view);
     let note = this.notes.get(key);
     if (!note) {
-      note = { key, views: new Map(), version: 0, timer: null, fullTimer: null, took: 0, edited: null };
+      note = { key, views: new Map(), version: 0, timer: null, fullTimer: null, took: 0, edited: null, result: null, running: 0, due: false };
       this.notes.set(key, note);
     }
     note.views.set(view, always);
@@ -88,6 +91,25 @@ class Live {
     note.edited = { from, to };
     this.engine.changed(note.key, ++note.version);
     this.schedule(note, typed ? PAUSE_MS : AT_ONCE_MS);
+    // Typing is not reported, so a long list is not built again on every key.
+    if (!typed) this.onChange(note.key);
+  }
+
+  // follow has the note under key checked with underlines off too, for the panel and the status
+  // bar. Null follows none.
+  follow(key) {
+    this.followed = key;
+    const note = this.notes.get(key);
+    if (note && note.due) this.schedule(note, AT_ONCE_MS);
+  }
+
+  // retry checks a note again now, after a check that failed.
+  retry(key) {
+    const note = this.notes.get(key);
+    if (!note) return;
+    note.error = null;
+    this.onChange(key);
+    this.schedule(note, 0);
   }
 
   // recheck reads every open note again, for settings that changed. A burst makes one check.
@@ -107,7 +129,11 @@ class Live {
     this.stop(note);
     if (!this.ready) return;
     const slow = note.took > SLOW_MS && note.edited && delay === PAUSE_MS;
-    const run = (partial) => this.run(note, partial).catch((err) => (note.error = err));
+    const run = (partial) =>
+      this.run(note, partial).catch((err) => {
+        note.error = err;
+        this.onChange(note.key);
+      });
     if (slow) note.timer = setTimeout(() => run(true), PAUSE_MS);
     note.fullTimer = setTimeout(() => run(false), slow ? Math.max(PAUSE_MS, 2 * note.took) : delay);
   }
@@ -120,15 +146,20 @@ class Live {
 
   // wanted reports whether anyone looks at a note's findings.
   wanted(note) {
-    return this.enabled || [...note.views.values()].some(Boolean);
+    return this.enabled || note.key === this.followed || [...note.views.values()].some(Boolean);
   }
 
   // run checks a note, or only the paragraphs edited since the last full check.
   async run(note, partial) {
-    if (!this.wanted(note)) return;
+    note.due = !this.wanted(note);
+    if (note.due) return;
     await this.engine.start();
     // On the main thread a check would freeze typing.
-    if (this.engine.mode !== "worker" || note.views.size === 0) return;
+    if (this.engine.mode !== "worker") {
+      this.onChange(note.key);
+      return;
+    }
+    if (note.views.size === 0) return;
     const [view] = note.views.keys();
     const { doc } = view.state;
     const { version } = note;
@@ -136,17 +167,24 @@ class Live {
     const range = partial && note.edited ? paragraphs(doc, note.edited) : null;
     const text = doc.toString();
     const started = this.clock.now();
-    const answer = await this.engine.check(text, this.settings(), { key: note.key, version, range });
+    note.running++;
+    this.onChange(note.key);
+    let answer;
+    try {
+      answer = await this.engine.check(text, this.settings(), { key: note.key, version, range });
+    } finally {
+      note.running--;
+    }
     if (!answer) return;
     note.error = null;
     if (!range) {
+      note.result = { score: answer.score, band: answer.band };
       note.took = this.clock.now() - started;
       note.edited = null;
     }
     const findings = this.accept(this.fileOf(view.state), text, answer.findings, Boolean(range));
-    for (const [pane, always] of note.views) {
-      if ((this.enabled || always) && pane.state.doc.eq(doc)) showFindings(pane, findings, range);
-    }
+    for (const pane of note.views.keys()) if (pane.state.doc.eq(doc)) showFindings(pane, findings, range);
+    this.onChange(note.key);
   }
 
   // close cancels everything.

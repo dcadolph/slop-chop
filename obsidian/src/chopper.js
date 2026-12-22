@@ -5,9 +5,7 @@ const { Notice } = require("obsidian");
 const { Chop, isTell, needYou, summary, touches, within } = require("./chop");
 const { ChangesModal } = require("./changes-modal");
 const { Note } = require("./note");
-
-// NOTICE_MS is how long the notice of a chop stays.
-const NOTICE_MS = 10000;
+const { NOTICE_MS, showNotice } = require("./notice");
 
 // WAIT_MS is how long a chop may take before a notice says it is running.
 const WAIT_MS = 500;
@@ -20,12 +18,13 @@ function inside(findings, ranges) {
 // Chopper runs chops for the plugin.
 class Chopper {
   // constructor takes the app, the engine client, a function that returns the engine settings in
-  // force, and the ignored tells.
-  constructor(app, engine, settings, ignores) {
+  // force, the ignored tells, and what opens the panel.
+  constructor(app, engine, settings, ignores, openPanel) {
     this.app = app;
     this.engine = engine;
     this.settings = settings;
     this.ignores = ignores;
+    this.openPanel = openPanel;
     this.running = false;
     this.offers = new Set();
   }
@@ -60,7 +59,8 @@ class Chopper {
     if (edits.length === 0) {
       const scope = ranges ? inside(shown, ranges) : shown;
       const left = needYou(scope.filter(isTell).length);
-      new Notice(left ? `Nothing to fix by itself. ${left}` : "Nothing to chop.");
+      if (left) showNotice(`Nothing to fix by itself. ${left}`, { Show: () => this.openPanel() });
+      else new Notice("Nothing to chop.");
       return;
     }
     const chop = new Chop(text, edits);
@@ -84,25 +84,14 @@ class Chopper {
   // offer shows the notice of a chop. Its Undo works only while the note reads as the chop left
   // it, so the button goes when the note changes.
   offer(note, chop, message) {
-    const body = document.createDocumentFragment();
-    body.append(message);
-    const row = document.createElement("div");
-    row.className = "slop-chop-notice-buttons";
-    const button = (label, run) => {
-      const el = document.createElement("button");
-      el.textContent = label;
-      el.addEventListener("click", run);
-      row.append(el);
-      return el;
-    };
     const putBack = (...indexes) => this.putBack(note, chop, indexes);
-    button("Show changes", () => new ChangesModal(this.app, chop, putBack).open());
-    const undo = button("Undo", async () => {
-      if (!(await putBack())) new Notice("The note has changed since the chop, so it was left as it is.");
+    const buttons = showNotice(message, {
+      "Show changes": () => new ChangesModal(this.app, chop, putBack).open(),
+      Undo: async () => {
+        if (!(await putBack())) new Notice("The note has changed since the chop, so it was left as it is.");
+      },
     });
-    body.append(row);
-    new Notice(body, NOTICE_MS);
-    const offer = { note, chop, withdraw: () => undo.remove() };
+    const offer = { note, chop, withdraw: () => buttons.Undo.remove() };
     this.offers.add(offer);
     offer.timer = setTimeout(() => this.offers.delete(offer), NOTICE_MS * 2);
   }

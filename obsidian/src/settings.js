@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS = {
   voicePrefer: "",
   voiceAvoid: "",
   underline: true,
+  statusBar: true,
   ignored: {},
 };
 

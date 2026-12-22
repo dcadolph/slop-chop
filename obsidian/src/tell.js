@@ -50,4 +50,4 @@ function keepable(finding) {
   return (at < 0 ? finding.match : finding.rule.slice(at + 1)).replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-module.exports = { clip, isMarked, keepable, kind, swap };
+module.exports = { INVISIBLE, clip, isMarked, keepable, kind, swap };

@@ -122,22 +122,22 @@ class Chop {
   }
 }
 
-// contextBefore returns the words on the same line before at.
-function contextBefore(text, at) {
+// contextBefore returns the words on the same line before at, about most characters of them.
+function contextBefore(text, at, most = CONTEXT) {
   if (at === 0) return "";
   const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, at);
-  if (line.length <= CONTEXT) return line;
-  const cut = line.slice(-CONTEXT);
+  if (line.length <= most) return line;
+  const cut = line.slice(-most);
   const space = cut.search(/\s/);
   return "…" + (space < 0 ? cut.replace(/^[\uDC00-\uDFFF]/, "") : cut.slice(space + 1));
 }
 
-// contextAfter returns the words on the same line after at.
-function contextAfter(text, at) {
+// contextAfter returns the words on the same line after at, about most characters of them.
+function contextAfter(text, at, most = CONTEXT) {
   const end = text.indexOf("\n", at);
   const line = text.slice(at, end < 0 ? text.length : end);
-  if (line.length <= CONTEXT) return line;
-  const cut = line.slice(0, CONTEXT);
+  if (line.length <= most) return line;
+  const cut = line.slice(0, most);
   const space = cut.search(/\s\S*$/);
   return (space < 0 ? cut.replace(/[\uD800-\uDBFF]$/, "") : cut.slice(0, space)) + "…";
 }
@@ -150,4 +150,6 @@ function summary({ fixed, changed, left, before, after }) {
   return parts.join(" ");
 }
 
-module.exports = { Chop, applyChanges, canFix, isTell, needYou, summary, touches, within };
+module.exports = {
+  Chop, applyChanges, canFix, contextAfter, contextBefore, isTell, needYou, plural, summary, touches, within,
+};

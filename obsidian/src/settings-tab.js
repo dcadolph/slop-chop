@@ -39,15 +39,12 @@ class SlopChopSettingTab extends PluginSettingTab {
       settings.dialect ? [[settings.dialect, sentence(settings.dialect)]] : [["", "Leave as is"]],
     );
 
-    new Setting(containerEl)
-      .setName("Underline as I write")
-      .setDesc("Marks stock phrasing in the editor. A solid line can be fixed, and a dotted one needs you.")
-      .addToggle((toggle) =>
-        toggle.setValue(settings.underline).onChange(async (on) => {
-          settings.underline = on;
-          await this.plugin.saveSettings();
-        }),
-      );
+    this.addSwitch(
+      "Underline as I write",
+      "Marks stock phrasing in the editor. A solid line can be fixed, and a dotted one needs you.",
+      "underline",
+    );
+    this.addSwitch("Show the score in the status bar", "Click it to open the panel.", "statusBar");
 
     new Setting(containerEl).setName("Voice").setHeading();
     this.addList("Always keep", "Words and phrases to leave alone, one per line.", "voiceKeep", "robust regression", parseWords);
@@ -90,6 +87,20 @@ class SlopChopSettingTab extends PluginSettingTab {
   hide() {
     if (this.removeSample) this.removeSample();
     this.removeSample = null;
+  }
+
+  // addSwitch adds a toggle bound to a setting.
+  addSwitch(name, desc, key) {
+    const { settings } = this.plugin;
+    new Setting(this.containerEl)
+      .setName(name)
+      .setDesc(desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings[key]).onChange(async (on) => {
+          settings[key] = on;
+          await this.plugin.saveSettings();
+        }),
+      );
   }
 
   // addMenu adds a dropdown bound to a setting and returns a function that replaces its options.

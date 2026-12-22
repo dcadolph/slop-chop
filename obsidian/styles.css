@@ -156,3 +156,150 @@
 .slop-chop-sample .cm-editor.cm-focused {
   outline: 2px solid var(--background-modifier-border-focus);
 }
+
+/* The panel. */
+
+.slop-chop-panel p {
+  margin: 0;
+}
+
+.slop-chop-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding-bottom: var(--size-4-3);
+}
+
+.slop-chop-score {
+  align-items: baseline;
+  display: flex;
+  gap: var(--size-4-2);
+}
+
+/* A quick check is over before the score would fade. */
+.slop-chop-score.is-checking {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.3s;
+}
+
+.slop-chop-value {
+  font-size: 2.5em;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-semibold);
+  line-height: 1;
+}
+
+.slop-chop-band {
+  font-size: var(--font-ui-medium);
+}
+
+.slop-chop-panel .slop-chop-about {
+  align-self: center;
+  margin-inline-start: auto;
+}
+
+.slop-chop-count,
+.slop-chop-message {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.slop-chop-message + button {
+  margin-top: var(--size-4-3);
+}
+
+.slop-chop-panel .slop-chop-main {
+  align-self: flex-start;
+}
+
+.slop-chop-panel .slop-chop-group-name {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  margin: var(--size-4-3) 0 var(--size-4-1);
+}
+
+.slop-chop-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.slop-chop-rows .slop-chop-rows {
+  padding-inline-start: var(--size-4-3);
+}
+
+.slop-chop-panel button.slop-chop-row {
+  background: none;
+  border-radius: var(--radius-s);
+  box-shadow: none;
+  color: var(--text-normal);
+  display: block;
+  font-size: var(--font-ui-small);
+  height: auto;
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+  padding: var(--size-4-1) var(--size-4-2);
+  text-align: start;
+  white-space: pre-wrap;
+  width: 100%;
+}
+
+.slop-chop-panel button.slop-chop-toggle {
+  color: inherit;
+  font-weight: inherit;
+  padding-inline-start: 0;
+}
+
+.slop-chop-toggle::after {
+  content: " ▸";
+}
+
+.slop-chop-toggle[aria-expanded="true"]::after {
+  content: " ▾";
+}
+
+.slop-chop-panel button.slop-chop-row:hover,
+.slop-chop-panel button.slop-chop-row[aria-expanded="true"]:not(.slop-chop-toggle) {
+  background-color: var(--background-modifier-hover);
+}
+
+.slop-chop-panel button.slop-chop-row:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.slop-chop-around {
+  color: var(--text-muted);
+}
+
+.slop-chop-match {
+  background-color: rgba(var(--color-orange-rgb), 0.15);
+  border-radius: 2px;
+}
+
+.slop-chop-to {
+  display: inline-block;
+  font-weight: var(--font-semibold);
+}
+
+.slop-chop-tag {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  margin-inline-start: var(--size-4-2);
+  padding: 0 var(--size-4-1);
+  white-space: nowrap;
+}
+
+.slop-chop-detail {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  padding: var(--size-4-1) var(--size-4-2) var(--size-4-3);
+}
+
+@media (hover: none) {
+  .slop-chop-panel button {
+    min-height: 44px;
+  }
+}

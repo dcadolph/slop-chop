@@ -3,9 +3,10 @@
 "use strict";
 
 const { Notice, editorInfoField } = require("obsidian");
-const { countLinks, headingAt } = require("./links");
+const { linkedNote } = require("./links");
 const { Live } = require("./live");
 const marks = require("./marks");
+const { showNotice } = require("./notice");
 const { parseWords } = require("./settings");
 const { keepable } = require("./tell");
 
@@ -24,17 +25,13 @@ class Marker {
       engine: plugin.engine,
       settings: () => plugin.engineSettings(),
       fileOf,
-      accept: (file, text, findings, partial) => {
-        if (!file) return findings;
-        if (!partial) plugin.ignores.prune(file.path, text);
-        return plugin.ignores.split(file.path, text, findings).shown;
-      },
+      accept: (file, text, findings, partial) => plugin.accept(file, text, findings, partial),
     });
     this.live.enabled = plugin.settings.underline;
     this.actions = {
       fix: (view, tell) => this.fix(view, tell),
       ignore: (view, tell) => this.ignore(view, tell),
-      keep: (view, tell) => this.keep(keepable(tell.finding)),
+      keep: (_view, tell) => this.keep(tell),
       canIgnore: (view) => Boolean(fileOf(view.state)),
       linked: (view, tell) => this.linked(view, tell),
     };
@@ -70,15 +67,19 @@ class Marker {
   }
 
   // ignore hides one tell where it stands.
-  ignore(view, { finding, from, to }) {
+  ignore(view, tell) {
+    const { finding, from, to } = tell;
     const file = fileOf(view.state);
     if (!file) return;
     this.plugin.ignores.add(file.path, view.state.doc.toString(), { ...finding, start: from, end: to });
-    this.live.recheck();
+    marks.removeTell(view, tell);
+    this.live.onChange(file);
+    this.plugin.recheck();
   }
 
-  // keep adds a word to the voice, and offers to take it out again.
-  async keep(word) {
+  // keep adds a tell's word to the voice, and offers to take it out again.
+  async keep(tell) {
+    const word = keepable(tell.finding);
     const { settings } = this.plugin;
     const words = () => parseWords(settings.voiceKeep).value;
     const save = async (lines) => {
@@ -86,26 +87,13 @@ class Marker {
       await this.plugin.saveSettings();
     };
     if (!words().includes(word)) await save([...words(), word]);
-    const body = document.createDocumentFragment();
-    body.append(`Keeping “${word}” everywhere.`);
-    const row = document.createElement("div");
-    row.className = "slop-chop-notice-buttons";
-    const undo = document.createElement("button");
-    undo.textContent = "Undo";
-    undo.addEventListener("click", () => save(words().filter((w) => w !== word)));
-    row.append(undo);
-    body.append(row);
-    new Notice(body, 10000);
+    showNotice(`Keeping “${word}” everywhere.`, { Undo: () => save(words().filter((w) => w !== word)) });
   }
 
   // linked says why a tell in a heading is not ours to fix, or nothing when no link needs it.
   linked(view, { from }) {
     const file = fileOf(view.state);
-    if (!file) return "";
-    const count = countLinks(this.plugin.app, file, headingAt(view.state.doc, from));
-    if (count === 0) return "";
-    const where = count === null ? "Other notes may link here." : `Linked from ${count} ${count === 1 ? "place" : "places"}.`;
-    return `${where} Rename it with Obsidian so the links follow.`;
+    return file ? linkedNote(this.plugin.app, file, view.state.doc, from) : "";
   }
 
   // commands returns the commands on tells.
@@ -115,7 +103,7 @@ class Marker {
       name,
       editorCheckCallback: (checking, editor) => {
         const tell = this.tellAt(editor);
-        if (!tell || !allowed(tell)) return false;
+        if (!tell || !allowed(tell, editor.cm)) return false;
         if (!checking) run(editor.cm, tell);
         return true;
       },
@@ -125,13 +113,13 @@ class Marker {
       name,
       editorCheckCallback: (checking, editor) => {
         const tells = editor.cm && editor.cm.state.field(marks.tellsField, false);
-        if (!tells || tells.length === 0) return false;
+        if (!tells || !tells.some((t) => t.marked)) return false;
         if (!checking) marks.nextTell(editor.cm, by);
         return true;
       },
     });
     return [
-      atCursor("explain-tell", "Explain tell at cursor", marks.openTell),
+      atCursor("explain-tell", "Explain tell at cursor", marks.openTell, (_tell, view) => marks.canOpen(view)),
       atCursor("fix-tell", "Fix tell at cursor", this.actions.fix, (t) => t.finding.replacement !== undefined),
       atCursor("ignore-tell", "Ignore tell at cursor", this.actions.ignore),
       step("next-tell", "Next tell", 1),

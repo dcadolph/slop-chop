@@ -20,18 +20,26 @@ const FEW_WORDS = 4;
 // setTells replaces the tells, in one range of the note or in all of it.
 const setTells = StateEffect.define();
 
-// setTint names the tell whose whole span is tinted, or null.
+// setTint names the tell under the pointer, whose whole span is tinted, or null.
 const setTint = StateEffect.define();
+
+// setPicked names the tell picked in the panel, which is tinted too, or null.
+const setPicked = StateEffect.define();
+
+// dropTell takes the tell with an id out, for one that was just ignored.
+const dropTell = StateEffect.define();
 
 // setOpen opens the popover on a tell, or closes it with null.
 const setOpen = StateEffect.define();
 
 let lastId = 0;
 
-// newTell turns a finding of the text as it stands into a tell.
+// newTell turns a finding of the text as it stands into a tell. One that is not marked is cleanup,
+// which only the panel shows.
 function newTell(finding) {
   const { match } = swap(finding);
-  return { id: ++lastId, from: finding.start, to: finding.start + match.length, text: match, finding, held: false };
+  const from = finding.start;
+  return { id: ++lastId, from, to: from + match.length, text: match, finding, marked: isMarked(finding), held: false };
 }
 
 // letter reports whether a character can be part of a word.
@@ -82,7 +90,7 @@ function release(tells, state) {
 function placed(tells, { findings, range, typing }, state) {
   const kept = range ? tells.filter((t) => t.from < range.start || t.to > range.end) : [];
   const word = typing ? cursorWord(state) : null;
-  const fresh = findings.filter(isMarked).map((finding) => {
+  const fresh = findings.map((finding) => {
     const tell = newTell(finding);
     const old = tells.find((t) => t.from === tell.from && t.to === tell.to && t.finding.rule === finding.rule);
     if (old) return { ...tell, id: old.id, held: old.held };
@@ -91,12 +99,15 @@ function placed(tells, { findings, range, typing }, state) {
   return [...kept, ...fresh].sort((a, b) => a.from - b.from || a.to - b.to);
 }
 
-// tellsField holds every tell of the note, in order.
+// tellsField holds every tell of the note, in order, and its cleanup.
 const tellsField = StateField.define({
   create: () => [],
   update(tells, tr) {
     let next = tr.docChanged && tells.length > 0 ? moved(tells, tr.changes, tr.state.doc) : tells;
-    for (const effect of tr.effects) if (effect.is(setTells)) next = placed(next, effect.value, tr.state);
+    for (const effect of tr.effects) {
+      if (effect.is(setTells)) next = placed(next, effect.value, tr.state);
+      else if (effect.is(dropTell)) next = next.filter((t) => t.id !== effect.value);
+    }
     return tr.docChanged || tr.selection ? release(next, tr.state) : next;
   },
 });
@@ -104,7 +115,7 @@ const tellsField = StateField.define({
 // visible returns the tells that get a mark. Where they overlap, the smallest has it.
 function visible(tells) {
   const out = [];
-  for (const tell of tells.filter((t) => !t.held).sort((a, b) => a.to - a.from - (b.to - b.from))) {
+  for (const tell of tells.filter((t) => t.marked && !t.held).sort((a, b) => a.to - a.from - (b.to - b.from))) {
     if (!out.some((t) => overlaps(t, tell))) out.push(tell);
   }
   return out.sort((a, b) => a.from - b.from);
@@ -140,16 +151,21 @@ function underlines(tells) {
   return Decoration.set(visible(tells).map((t) => markOf(t).range(t.from, t.from + underlined(t.text))));
 }
 
-// tintField holds the id of the tinted tell.
-const tintField = StateField.define({
-  create: () => null,
-  update: (id, tr) => tr.effects.reduce((was, e) => (e.is(setTint) ? e.value : was), id),
-  provide: (field) =>
-    EditorView.decorations.compute([field, tellsField], (state) => {
-      const tell = tellById(state, state.field(field));
-      return tell ? Decoration.set([TINT.range(tell.from, tell.to)]) : Decoration.none;
-    }),
-});
+// tinted returns a field that holds the id of the tell an effect names, and tints it.
+function tinted(effect) {
+  return StateField.define({
+    create: () => null,
+    update: (id, tr) => tr.effects.reduce((was, e) => (e.is(effect) ? e.value : was), id),
+    provide: (field) =>
+      EditorView.decorations.compute([field, tellsField], (state) => {
+        const tell = tellById(state, state.field(field));
+        return tell ? Decoration.set([TINT.range(tell.from, tell.to)]) : Decoration.none;
+      }),
+  });
+}
+
+const tintField = tinted(setTint);
+const pickedField = tinted(setPicked);
 
 // openField holds which tell the popover is on, and whether it was asked for by name rather than
 // by the pointer. Any edit closes it.
@@ -169,14 +185,14 @@ function tellById(state, id) {
 
 // tellsAt returns a tell and the others that share its text, smallest first.
 function tellsAt(state, tell) {
-  const others = state.field(tellsField).filter((t) => t !== tell && overlaps(t, tell));
+  const others = state.field(tellsField).filter((t) => t.marked && t !== tell && overlaps(t, tell));
   return [tell, ...others.sort((a, b) => a.to - a.from - (b.to - b.from))];
 }
 
 // tellAtCursor returns the smallest tell that touches the cursor, or null.
 function tellAtCursor(state) {
   const at = state.selection.main.head;
-  const hits = (state.field(tellsField, false) || []).filter((t) => t.from <= at && t.to >= at);
+  const hits = (state.field(tellsField, false) || []).filter((t) => t.marked && t.from <= at && t.to >= at);
   return hits.sort((a, b) => a.to - a.from - (b.to - b.from))[0] || null;
 }
 
@@ -185,9 +201,21 @@ function showFindings(view, findings, range = null) {
   view.dispatch({ effects: setTells.of({ findings, range, typing: view.hasFocus }) });
 }
 
-// clearTells takes every mark out of a view.
-function clearTells(view) {
-  showFindings(view, []);
+// removeTell takes one tell out of a view at once, ahead of the next check.
+function removeTell(view, tell) {
+  view.dispatch({ effects: dropTell.of(tell.id) });
+}
+
+// pickTell tints the tell picked in the panel, or none.
+function pickTell(view, tell) {
+  view.dispatch({ effects: setPicked.of(tell && tell.id) });
+}
+
+// jumpTo selects a tell and scrolls to it. The keyboard stays where it is.
+function jumpTo(view, tell) {
+  const { from, to } = tellById(view.state, tell.id) || {};
+  if (from === undefined) return;
+  view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
 }
 
 // openTell opens the popover on a tell and moves the keyboard into it.
@@ -201,21 +229,26 @@ function closeTell(view, focus = false) {
   if (focus) view.focus();
 }
 
-// fixTell fixes one tell as one step and reports whether it did. When the words right around the
-// match have changed, only the match itself is swapped.
-function fixTell(view, tell) {
-  const { doc, readOnly } = view.state;
+// fixOf returns the change that fixes one tell, or null. read returns the text between two places.
+// When the words right around the match have changed, only the match itself is swapped.
+function fixOf(tell, read) {
   const { finding } = tell;
-  if (readOnly || finding.replacement === undefined) return false;
+  if (finding.replacement === undefined) return null;
   const tries = [{ start: finding.start, was: finding.match, text: finding.replacement }];
   if (finding.patch) tries.unshift(finding.patch);
   for (const { start, was, text } of tries) {
     const from = tell.from + start - finding.start;
-    if (from < 0 || doc.sliceString(from, from + was.length) !== was) continue;
-    view.dispatch({ changes: { from, to: from + was.length, insert: text }, userEvent: USER_EVENT });
-    return true;
+    if (from >= 0 && read(from, from + was.length) === was) return { from, to: from + was.length, insert: text };
   }
-  return false;
+  return null;
+}
+
+// fixTell fixes one tell as one step and reports whether it did.
+function fixTell(view, tell) {
+  const { doc, readOnly } = view.state;
+  const changes = readOnly ? null : fixOf(tell, (from, to) => doc.sliceString(from, to));
+  if (changes) view.dispatch({ changes, userEvent: USER_EVENT });
+  return Boolean(changes);
 }
 
 // nextTell moves the cursor to the next tell, or the one before it, going around at the ends.
@@ -320,10 +353,17 @@ function popover(actions) {
   });
 }
 
-// tracking keeps the tells of a view, and has live check it. It draws nothing.
+// canOpen reports whether a view can show the popover.
+function canOpen(view) {
+  return view.state.field(openField, false) !== undefined;
+}
+
+// tracking keeps the tells of a view, and has live check it. It draws only the one picked in the
+// panel, which works with underlines off.
 function tracking(live, always = false) {
   return [
     tellsField,
+    pickedField,
     ViewPlugin.define(
       (view) => {
         live.add(view, always);
@@ -364,5 +404,6 @@ function drawing(actions) {
 }
 
 module.exports = {
-  clearTells, closeTell, drawing, fixTell, nextTell, openTell, showFindings, tellAtCursor, tellsField, tracking,
+  canOpen, drawing, fixOf, fixTell, jumpTo, newTell, nextTell, openTell, pickTell, removeTell, showFindings, tellAtCursor,
+  tellsField, tracking,
 };

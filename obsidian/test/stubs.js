@@ -43,6 +43,9 @@ Object.assign(window.Node.prototype, {
     this.append(el);
     return el;
   },
+  toggle(on) {
+    this.style.display = on ? "" : "none";
+  },
   createDiv(options) {
     return this.createEl("div", options);
   },
@@ -131,6 +134,9 @@ class MarkdownView {
   async save() {
     this.saves++;
   }
+  setEphemeralState(state) {
+    this.scrolled = state;
+  }
 }
 
 // Editor is a text with the parts of Obsidian's editor the plugin uses. undo takes back the last
@@ -177,6 +183,8 @@ function newApp() {
   const app = {
     files: {},
     views: [],
+    side: [],
+    makers: {},
     show(view) {
       app.views.push(view);
       app.front = view;
@@ -185,8 +193,19 @@ function newApp() {
     },
     workspace: {
       onLayoutReady: (fn) => fn(),
-      getActiveViewOfType: () => app.front || null,
-      getLeavesOfType: () => app.views.map((view) => ({ view })),
+      getActiveViewOfType: (type) => (app.front instanceof type ? app.front : null),
+      getMostRecentLeaf: () => (app.front ? { view: app.front } : null),
+      getLeavesOfType: (type) => (type === "markdown" ? app.views.map((view) => ({ view })) : app.side.filter((l) => l.type === type)),
+      // The sidebar opens a view the way the app does: it makes one, then has it draw itself.
+      getRightLeaf: () => ({
+        async setViewState({ type }) {
+          this.type = type;
+          this.view = app.makers[type](this);
+          app.side.push(this);
+          await this.view.onOpen();
+        },
+      }),
+      revealLeaf: async (leaf) => (app.revealed = leaf),
       on: (name, fn) => (handlers[name] = fn),
       updateOptions: () => {},
     },
@@ -200,6 +219,7 @@ function newApp() {
       on: (name, fn) => (handlers[name] = fn),
       getMarkdownFiles: () => Object.keys(app.files).map((path) => ({ path })),
       read: async (file) => app.files[file.path],
+      cachedRead: async (file) => app.files[file.path],
       process: async (file, fn) => (app.files[file.path] = fn(app.files[file.path])),
     },
   };
@@ -228,6 +248,12 @@ const obsidian = {
       this.commands.push(command);
     }
     registerEvent() {}
+    registerView(type, make) {
+      this.app.makers[type] = make;
+    }
+    addStatusBarItem() {
+      return (this.statusEl = document.createElement("div"));
+    }
     registerEditorExtension(extension) {
       this.extension = extension;
     }
@@ -238,6 +264,14 @@ const obsidian = {
       this.containerEl = document.createElement("div");
     }
   },
+  ItemView: class {
+    constructor(leaf) {
+      this.leaf = leaf;
+      this.contentEl = document.body.createDiv();
+    }
+  },
+  Platform: { isMobile: false },
+  setIcon: () => {},
   Modal: class {
     constructor(app) {
       this.app = app;

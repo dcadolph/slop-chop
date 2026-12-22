@@ -33,6 +33,15 @@ function headingAt(doc, at) {
   return lines.join(" ");
 }
 
+// linkedNote says why the heading at a place in a document is not ours to fix, or nothing when no
+// link needs it.
+function linkedNote(app, file, doc, at) {
+  const count = countLinks(app, file, headingAt(doc, at));
+  if (count === 0) return "";
+  const where = count === null ? "Other notes may link here." : `Linked from ${count} ${count === 1 ? "place" : "places"}.`;
+  return `${where} Rename it with Obsidian so the links follow.`;
+}
+
 // countLinks returns how many links and embeds in the vault point at a heading of file, nested
 // ones such as [[Note#A#B]] included. It returns null while the app is still reading the vault,
 // when nobody can say.
@@ -53,4 +62,4 @@ function countLinks(app, file, heading) {
   return count;
 }
 
-module.exports = { countLinks, headingAt };
+module.exports = { linkedNote };

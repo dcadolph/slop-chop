@@ -31,6 +31,13 @@ function change(editor, changes) {
   );
 }
 
+// noteInFront returns the note the app's main area shows, or null. A sidebar in use does not count.
+function noteInFront(app) {
+  const leaf = app.workspace.getMostRecentLeaf();
+  const view = leaf && leaf.view;
+  return view instanceof MarkdownView && view.file ? view : null;
+}
+
 // Note is one note. owner is the view, or anything else with an editor and a file.
 class Note {
   constructor(app, owner) {
@@ -92,4 +99,4 @@ class Note {
   }
 }
 
-module.exports = { Note, USER_EVENT };
+module.exports = { Note, USER_EVENT, editing, noteInFront };

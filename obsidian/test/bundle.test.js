@@ -272,8 +272,6 @@ test("reading view chops the saved file and can undo it", async (t) => {
 test("a clean note, a note of flags, and no note each say so", async (t) => {
   const plugin = await open(t);
   assert.strictEqual(await command(plugin, "chop-note"), false);
-  plugin.ribbon();
-  assert.strictEqual(notices.at(-1), "Open a note to chop it.");
   const { editor } = show(plugin, "The dog ran home.\n");
   await command(plugin, "chop-note");
   assert.strictEqual(notices.at(-1), "Nothing to chop.");
@@ -281,12 +279,14 @@ test("a clean note, a note of flags, and no note each say so", async (t) => {
   await command(plugin, "chop-note");
   assert.strictEqual(notices.at(-1), "Nothing to fix by itself. 1 needs you.");
   assert.strictEqual(editor.dispatched.length, 0);
+  await press("Show");
+  assert.strictEqual(plugin.app.revealed.type, "slop-chop-panel");
 });
 
 test("settings saved by 0.55.1 load as they were and still apply", async (t) => {
   const saved = { preset: "plain", voiceKeep: "robust\n", voicePrefer: "utilize => employ\nvery", voiceAvoid: "synergy" };
   const plugin = await open(t, ThreadWorker, saved);
-  assert.deepStrictEqual(plugin.settings, { ...saved, dialect: "", underline: true, ignored: {} });
+  assert.deepStrictEqual(plugin.settings, { ...saved, dialect: "", underline: true, statusBar: true, ignored: {} });
   const { editor } = show(plugin, "We utilize a very robust synergy.\n");
   await command(plugin, "chop-note");
   assert.strictEqual(editor.text, "We employ a robust synergy.\n");

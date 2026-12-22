@@ -33,8 +33,12 @@ Then turn on slop-chop under Settings, Community plugins.
 - **Underlines.** Stock phrasing is underlined as you write. A solid line can be fixed for you, and
   a dotted one needs you. Hover to see why, then **Fix** it, **Ignore** it there, or **Always keep**
   the word. Commands do the same from the keyboard, and jump to the next or previous tell.
-- **Chop note.** The scissors ribbon icon, or the "slop-chop: Chop note" command, chops the
-  whole note.
+- **Panel.** The scissors ribbon icon opens it, and so does the score in the status bar. It shows
+  the score of the note in front and lists every tell: the ones a chop can fix, the ones that need
+  you, and small cleanup. Click one to jump to it and see why. From the keyboard, up and down move,
+  Enter jumps, F fixes, I ignores, and Esc goes back to the note.
+- **Chop note.** The button in the panel, or the "slop-chop: Chop note" command, chops the whole
+  note.
 - **Chop selection.** The "slop-chop: Chop selection" command chops the selected text and
   nothing outside it. Bind it to a hotkey under Settings, Hotkeys.
 
@@ -50,5 +54,6 @@ to a heading by its text, so a reworded heading would break those links.
 - **Preset** sets how hard a chop cuts.
 - **Spelling** rewrites words to American or British spelling. It is off at first.
 - **Underline as I write** turns the marks on or off.
+- **Show the score in the status bar** turns that item on or off.
 - **Voice** holds the words to always keep, your own swaps, and your own words to flag, the same
   three lists as the [command line and web app](https://slop-chop.com/VOICE.html).
