@@ -163,7 +163,11 @@ func countWeighers(text string) int {
 
 // Score rates text from 0 to 100 by weighted tell density and hedge density.
 func (s *Sanitizer) Score(text string) Score {
-	findings := s.Check(text)
+	return s.scoreFindings(text, s.Check(text))
+}
+
+// scoreFindings rates text from the findings a check of it already returned.
+func (s *Sanitizer) scoreFindings(text string, findings []Finding) Score {
 	tells := len(findings)
 	weighted := s.weightTells(findings)
 	// Measure the densities against prose only. Code is blanked so a large fenced block

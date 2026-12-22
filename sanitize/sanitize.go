@@ -33,6 +33,8 @@ type Sanitizer struct {
 	// every rule, so a term of art like "robust regression" keeps its word even when the
 	// bare word is a tell. It is nil when the profile has no multi-word allow entries.
 	allowPhrases *regexp.Regexp
+	// allowNeed is what every allowPhrases match must contain.
+	allowNeed need
 	// weights are the profile's score weight overrides, or nil for the defaults. It
 	// mirrors Profile.ScoreWeights.
 	weights map[string]float64
@@ -58,9 +60,14 @@ func New(p Profile) (*Sanitizer, error) {
 	if err != nil {
 		return nil, err
 	}
+	var allowNeed need
+	if phrases != nil {
+		allowNeed = needOf(phrases.String())
+	}
 	return &Sanitizer{
 		rules:         rules,
 		allowPhrases:  phrases,
+		allowNeed:     allowNeed,
 		weights:       p.ScoreWeights,
 		protectQuotes: p.ProtectQuotes,
 		length:        p.SentenceLength,
@@ -80,12 +87,14 @@ const parallelCheckBytes = 1 << 16
 // the rules scan concurrently; each rule's scan is read-only, so the only coordination is
 // collecting the per-rule findings.
 func (s *Sanitizer) Check(text string) []Finding {
-	protected := s.protectedRanges(text)
 	unwrapped := unwrapProse(text)
+	grams := newGramIndex(text, unwrapped)
+	protected := s.protectedRanges(text, grams)
+	ranges := func() [][2]int { return protected }
 	perRule := make([][]Finding, len(s.rules))
 	scan := func(ri int) {
 		r := s.rules[ri]
-		for _, loc := range r.matches(text, unwrapped, protected) {
+		for _, loc := range r.matches(text, unwrapped, grams, ranges) {
 			match := text[loc[0]:loc[1]]
 			var repl *string
 			if r.rewrite {
@@ -211,19 +220,7 @@ func (s *Sanitizer) Fix(text string) (string, []Finding) {
 // exactly once. Offsets shift as text changes, so protected ranges are recomputed after
 // any rule that edited the text.
 func (s *Sanitizer) applyContentSwaps(text string) string {
-	out := text
-	protected := s.protectedRanges(out)
-	for _, r := range s.rules {
-		if !r.rewrite || r.tidy {
-			continue
-		}
-		next := r.apply(out, protected)
-		if next != out {
-			out = next
-			protected = s.protectedRanges(out)
-		}
-	}
-	return out
+	return s.applyRules(text, false)
 }
 
 // tidyFixpoint runs the punctuation and spacing cleanup rules until the text stops
@@ -247,16 +244,25 @@ func (s *Sanitizer) tidyFixpoint(text string) string {
 // applyTidy runs every tidy rule once, in order. Each rewrite shifts offsets, so the
 // protected ranges are recomputed after any rule that changed the text.
 func (s *Sanitizer) applyTidy(text string) string {
+	return s.applyRules(text, true)
+}
+
+// applyRules runs the tidy rules, or the content rules, once each and in order. The gram index
+// and the protected ranges describe one version of the text, so both are dropped when a rule
+// changes it, and rebuilt only when a later rule asks.
+func (s *Sanitizer) applyRules(text string, tidy bool) string {
 	out := text
-	protected := s.protectedRanges(out)
+	grams := newGramIndex(out)
+	protected := sync.OnceValue(func() [][2]int { return s.protectedRanges(out, grams) })
 	for _, r := range s.rules {
-		if !r.rewrite || !r.tidy {
+		if !r.rewrite || r.tidy != tidy {
 			continue
 		}
-		next := r.apply(out, protected)
+		next := r.apply(out, grams, protected)
 		if next != out {
 			out = next
-			protected = s.protectedRanges(out)
+			grams = newGramIndex(out)
+			protected = sync.OnceValue(func() [][2]int { return s.protectedRanges(out, grams) })
 		}
 	}
 	return out
@@ -264,11 +270,11 @@ func (s *Sanitizer) applyTidy(text string) string {
 
 // protectedRanges returns every byte range the rules must not touch: code, Markdown
 // structure, ignore lines, and any allow-listed collocation, merged so overlapsAny can rely
-// on the order.
-func (s *Sanitizer) protectedRanges(text string) [][2]int {
+// on the order. The gram index must describe text.
+func (s *Sanitizer) protectedRanges(text string, grams *gramIndex) [][2]int {
 	ranges := skipRanges(text)
 	extra := false
-	if s.allowPhrases != nil {
+	if s.allowPhrases != nil && s.allowNeed.mayMatch(grams) {
 		for _, loc := range s.allowPhrases.FindAllStringIndex(text, -1) {
 			ranges = append(ranges, [2]int{loc[0], loc[1]})
 		}

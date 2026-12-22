@@ -200,6 +200,12 @@ func (p Profile) compile() ([]Rule, error) {
 		rules = append(rules, Rule{Name: "article", re: articleRe, replFunc: fixArticle, keep: articleNeedsFix, rewrite: true, tidy: true})
 	}
 
+	for i := range rules {
+		if rules[i].re != nil {
+			rules[i].need = needOf(rules[i].re.String())
+		}
+	}
+
 	if allow := allowSet(p.Allow); allow != nil {
 		for i := range rules {
 			rules[i].allow = allow

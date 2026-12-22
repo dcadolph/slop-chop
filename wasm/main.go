@@ -106,21 +106,49 @@ func chop(_ js.Value, args []js.Value) any {
 	if err != nil {
 		return errJSON(err)
 	}
-	s, err := sanitize.New(profile)
+	s, err := sanitizerFor(profile)
 	if err != nil {
 		return errJSON(err)
 	}
-	out, findings := s.Fix(req.Text)
-	score, after := s.Score(req.Text), s.Score(out)
+	r := s.Review(req.Text)
 	return marshal(chopResult{
-		Output:     out,
-		Findings:   jsonutil.OrEmpty(findings),
-		Score:      score,
-		ScoreAfter: after,
-		Remaining:  jsonutil.OrEmpty(s.Check(out)),
-		Band:       score.Band(),
-		BandAfter:  after.Band(),
+		Output:     r.Output,
+		Findings:   jsonutil.OrEmpty(r.Findings),
+		Score:      r.Score,
+		ScoreAfter: r.ScoreAfter,
+		Remaining:  jsonutil.OrEmpty(r.Remaining),
+		Band:       r.Score.Band(),
+		BandAfter:  r.ScoreAfter.Band(),
 	})
+}
+
+// lastProfile and lastSanitizer hold the most recent profile, as JSON, and the engine compiled
+// from it. An editor sends the same profile on every keystroke, and compiling it costs more
+// than checking a short text. Calls from JavaScript arrive one at a time, so nothing guards
+// them.
+//
+//nolint:gochecknoglobals // A one-entry cache for the life of the page.
+var (
+	lastProfile   string
+	lastSanitizer *sanitize.Sanitizer
+)
+
+// sanitizerFor returns the engine for a profile, reusing the last one when the profile has not
+// changed.
+func sanitizerFor(p sanitize.Profile) (*sanitize.Sanitizer, error) {
+	key, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	if lastSanitizer != nil && string(key) == lastProfile {
+		return lastSanitizer, nil
+	}
+	s, err := sanitize.New(p)
+	if err != nil {
+		return nil, err
+	}
+	lastProfile, lastSanitizer = string(key), s
+	return s, nil
 }
 
 // scoreResult is what slopScore returns, encoded as JSON.
@@ -146,7 +174,7 @@ func scoreOnly(_ js.Value, args []js.Value) any {
 	if err != nil {
 		return errJSON(err)
 	}
-	s, err := sanitize.New(profile)
+	s, err := sanitizerFor(profile)
 	if err != nil {
 		return errJSON(err)
 	}
@@ -217,7 +245,7 @@ func editor(_ js.Value, args []js.Value) any {
 	if err != nil {
 		return errJSON(err)
 	}
-	s, err := sanitize.New(profile)
+	s, err := sanitizerFor(profile)
 	if err != nil {
 		return errJSON(err)
 	}

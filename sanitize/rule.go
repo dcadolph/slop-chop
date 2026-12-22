@@ -14,6 +14,8 @@ type Rule struct {
 	Name string
 	// re is the compiled pattern the rule matches. It is nil when matchFunc is set.
 	re *regexp.Regexp
+	// need is what every match of re must contain, so a text without it is never scanned.
+	need need
 	// matchFunc scans text directly and returns match ranges in FindAll shape. It
 	// replaces re for rules whose match set is too large for one regex to scan cheaply,
 	// like the block-word list.
@@ -56,7 +58,13 @@ type Rule struct {
 // copy is the same length as text, so the offsets it reports index the original directly.
 // Callers with no unwrapped copy pass text itself, which costs one extra scan of a string
 // that cannot match anything the first scan missed.
-func (r Rule) matches(text, unwrapped string, protected [][2]int) [][]int {
+//
+// The protected ranges arrive as a func because most rules match nothing, and finding the
+// ranges costs more than most scans.
+func (r Rule) matches(text, unwrapped string, grams *gramIndex, protected func() [][2]int) [][]int {
+	if !r.need.mayMatch(grams) {
+		return nil
+	}
 	var locs [][]int
 	if r.matchFunc != nil {
 		locs = r.matchFunc(text)
@@ -66,9 +74,13 @@ func (r Rule) matches(text, unwrapped string, protected [][2]int) [][]int {
 			locs = mergeLocs(locs, r.re.FindAllStringSubmatchIndex(unwrapped, -1))
 		}
 	}
+	if len(locs) == 0 {
+		return nil
+	}
+	ranges := protected()
 	kept := locs[:0]
 	for _, loc := range locs {
-		if overlapsAny(protected, loc[0], loc[1]) {
+		if overlapsAny(ranges, loc[0], loc[1]) {
 			continue
 		}
 		if r.keep != nil && !r.keep(text, loc[0], loc[1]) {
@@ -102,8 +114,8 @@ func (r Rule) findingName(match string) string {
 
 // apply rewrites every kept match in text and returns the result. It honors keep and
 // the protected ranges, so a rule rewrites exactly the matches it also reports.
-func (r Rule) apply(text string, protected [][2]int) string {
-	locs := r.matches(text, text, protected)
+func (r Rule) apply(text string, grams *gramIndex, protected func() [][2]int) string {
+	locs := r.matches(text, text, grams, protected)
 	if len(locs) == 0 {
 		return text
 	}
