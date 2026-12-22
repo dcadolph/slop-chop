@@ -26,10 +26,15 @@ const HABITS = {
   cadence: "Most sentences run about the same length.",
 };
 
+// isShort reports whether a note has too few words for a score.
+function isShort(words) {
+  return words < SHORT;
+}
+
 // habitsIn returns the habits that hold a score up, in words, the largest first. A note that is
 // short or reads clean has none worth naming.
 function habitsIn(score) {
-  if (score.words < SHORT || score.value < CLEAN) return [];
+  if (isShort(score.words) || score.value < CLEAN) return [];
   return Object.keys(HABITS)
     .filter((name) => score[name] >= NOTABLE)
     .sort((a, b) => score[b] - score[a])
@@ -44,7 +49,7 @@ function summarize({ tells, score, band }) {
   const count = tells.filter((t) => isTell(t.finding) && !t.finding.ignored).length;
   const habits = habitsIn(score);
   const words = band === "high" && count === 0 && habits.length > 0 ? "Dense with habits" : BANDS[band];
-  return { band: words, short: score.words < SHORT, count, tells: plural(count, "tell"), ignored, habits };
+  return { band: words, short: isShort(score.words), count, tells: plural(count, "tell"), ignored, habits };
 }
 
-module.exports = { habitsIn, summarize };
+module.exports = { habitsIn, isShort, summarize };

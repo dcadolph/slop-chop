@@ -58,10 +58,15 @@ class Scope {
     return file ? JSON.stringify([this.excluded(file.path), this.property(file)]) : "";
   }
 
+  // learn resolves once the preset names are known.
+  async learn() {
+    this.names ||= await this.presets();
+  }
+
   // ready resolves once of can answer in full for a note, which takes the preset names if the note
   // asks for one.
   async ready(file) {
-    if (!this.names && nameIn(this.property(file))) this.names = await this.presets();
+    if (nameIn(this.property(file))) await this.learn();
   }
 
   // rename has the excluded folders follow a folder that moved, and reports whether one did.

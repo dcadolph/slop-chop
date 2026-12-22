@@ -215,6 +215,9 @@ function newApp() {
     files: {},
     views: [],
     side: [],
+    tabs: [],
+    times: {},
+    stored: {},
     makers: {},
     show(view) {
       app.views.push(view);
@@ -226,7 +229,7 @@ function newApp() {
       onLayoutReady: (fn) => fn(),
       getActiveViewOfType: (type) => (app.front instanceof type ? app.front : null),
       getMostRecentLeaf: () => (app.front ? { view: app.front } : null),
-      getLeavesOfType: (type) => (type === "markdown" ? app.views.map((view) => ({ view })) : app.side.filter((l) => l.type === type)),
+      getLeavesOfType: (type) => (type === "markdown" ? [...app.views.map((view) => ({ view, getViewState: () => ({}) })), ...app.tabs.filter((l) => l.state.type === type)] : app.side.filter((l) => l.type === type)),
       // The sidebar opens a view the way the app does: it makes one, then has it draw itself.
       getRightLeaf: () => ({
         async setViewState({ type }) {
@@ -236,6 +239,27 @@ function newApp() {
           await this.view.onOpen();
         },
       }),
+      // A tab in the main area. It holds a note opened in it, or a view of the plugin.
+      getLeaf(kind) {
+        const leaf = {
+          kind,
+          state: {},
+          getViewState: () => leaf.state,
+          async openFile(file) {
+            leaf.state = { type: "markdown", state: { file: file.path } };
+            if (!app.tabs.includes(leaf)) app.tabs.push(leaf);
+          },
+          async setViewState({ type }) {
+            leaf.type = type;
+            leaf.view = app.makers[type](leaf);
+            leaf.view.app = app;
+            app.side.push(leaf);
+            await leaf.view.onOpen();
+          },
+        };
+        return leaf;
+      },
+      setActiveLeaf: (leaf) => (app.active = leaf),
       revealLeaf: async (leaf) => (app.revealed = leaf),
       on: (name, fn) => (handlers[name] = fn),
       updateOptions: () => {},
@@ -260,11 +284,23 @@ function newApp() {
       app.caches[path] = { ...app.caches[path], frontmatter };
       handlers.changed({ path });
     },
+    // file returns a note as the app holds it, with when it was changed and its size.
+    file: (path) => ({
+      path,
+      basename: path.split("/").at(-1).replace(/\.md$/, ""),
+      stat: { mtime: app.times[path] || 1, size: app.files[path].length },
+    }),
     folders: [],
     vault: {
       getAllLoadedFiles: () => app.folders.map((path) => Object.assign(new obsidian.TFolder(), { path })),
       on: (name, fn) => (handlers[name] = fn),
-      getMarkdownFiles: () => Object.keys(app.files).map((path) => ({ path })),
+      getMarkdownFiles: () => Object.keys(app.files).map(app.file),
+      configDir: ".obsidian",
+      adapter: {
+        exists: async (path) => path in app.stored,
+        read: async (path) => app.stored[path],
+        write: async (path, text) => (app.stored[path] = text),
+      },
       read: async (file) => app.files[file.path],
       cachedRead: async (file) => app.files[file.path],
       process: async (file, fn) => (app.files[file.path] = fn(app.files[file.path])),
@@ -277,7 +313,8 @@ function newApp() {
 const obsidian = {
   Plugin: class {
     constructor(saved = null) {
-      Object.assign(this, { commands: [], app: newApp(), saved });
+      const manifest = { id: "slop-chop", version: "1.0.0", dir: ".obsidian/plugins/slop-chop" };
+      Object.assign(this, { commands: [], app: newApp(), saved, manifest });
     }
     async loadData() {
       return this.saved;
@@ -318,6 +355,7 @@ const obsidian = {
     }
   },
   Platform: { isMobile: false },
+  Keymap: { isModEvent: (event) => Boolean(event && event.ctrlKey) },
   setIcon: () => {},
   TFolder: class {},
   normalizePath: (path) => path.replace(/^\/+|\/+$/g, ""),

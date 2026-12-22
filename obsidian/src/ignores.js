@@ -175,4 +175,4 @@ class Ignores {
   }
 }
 
-module.exports = { Ignores, sentences };
+module.exports = { Ignores, hash, sentences };

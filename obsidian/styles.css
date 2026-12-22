@@ -348,7 +348,106 @@ label.slop-chop-change {
   padding: var(--size-4-1) var(--size-4-2) var(--size-4-3);
 }
 
+/* The vault scan. */
+
+.slop-chop-scan-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-3);
+}
+
+.slop-chop-scan-bar input {
+  flex: 1 1 12em;
+}
+
+.slop-chop-scan-bar select {
+  max-width: 16em;
+}
+
+.slop-chop-scan .slop-chop-status {
+  font-variant-numeric: tabular-nums;
+}
+
+.slop-chop-scan-table {
+  border-collapse: collapse;
+  font-size: var(--font-ui-small);
+  width: 100%;
+}
+
+.slop-chop-scan-table[hidden] {
+  display: none;
+}
+
+.slop-chop-scan-table th {
+  background-color: var(--background-primary);
+  box-shadow: inset 0 -1px var(--background-modifier-border);
+  color: var(--text-muted);
+  font-weight: var(--font-semibold);
+  position: sticky;
+  text-align: end;
+  top: calc(-1 * var(--size-4-4));
+  white-space: nowrap;
+}
+
+.slop-chop-scan-table th:first-child {
+  text-align: start;
+}
+
+.slop-chop-scan-table th,
+.slop-chop-scan-table td {
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding: var(--size-4-2);
+}
+
+.slop-chop-scan-table tbody tr {
+  cursor: var(--cursor-link);
+}
+
+.slop-chop-scan-table tbody tr:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.slop-chop-scan-note {
+  overflow-wrap: anywhere;
+}
+
+.slop-chop-scan-table button.slop-chop-link {
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  cursor: inherit;
+  display: inline;
+  font-size: inherit;
+  height: auto;
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+}
+
+.slop-chop-scan-table button.slop-chop-link:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.slop-chop-scan-folder {
+  color: var(--text-muted);
+  display: block;
+  font-size: var(--font-ui-smaller);
+}
+
+.slop-chop-scan-number,
+.slop-chop-scan-date {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.slop-chop-scan-date {
+  color: var(--text-muted);
+}
+
 @media (hover: none) {
+  .slop-chop-scan-table button.slop-chop-link,
   .slop-chop-panel button,
   .slop-chop-panel button.slop-chop-link {
     min-height: 44px;

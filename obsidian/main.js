@@ -11,11 +11,13 @@ const { applyChanges } = require("./src/chop");
 const { Chopper } = require("./src/chopper");
 const { Current } = require("./src/current");
 const { Engine } = require("./src/engine");
-const { Ignores } = require("./src/ignores");
+const { Ignores, hash } = require("./src/ignores");
 const { Marker } = require("./src/marker");
 const { Note, noteInFront } = require("./src/note");
 const { showNotice } = require("./src/notice");
 const { PANEL, PanelView, openPanel } = require("./src/panel");
+const { Scan } = require("./src/scan");
+const { SCAN, ScanView, openScan } = require("./src/scan-view");
 const { Scope } = require("./src/scope");
 const { DEFAULT_SETTINGS, engineSettings } = require("./src/settings");
 const { SlopChopSettingTab } = require("./src/settings-tab");
@@ -42,6 +44,9 @@ class SlopChopPlugin extends Plugin {
     this.registerEditorExtension(this.marker.extension);
     this.current = new Current(this);
     this.registerView(PANEL, (leaf) => new PanelView(leaf, this));
+    let engineName = "";
+    this.scan = new Scan(this, () => (engineName ||= this.manifest.version + hash(packed)));
+    this.registerView(SCAN, (leaf) => new ScanView(leaf, this));
     // Phones have no status bar.
     if (!Platform.isMobile) {
       this.statusBar = new StatusBar(this.addStatusBarItem(), this.current, () => this.openPanel());
@@ -88,6 +93,7 @@ class SlopChopPlugin extends Plugin {
         return true;
       },
     });
+    this.addCommand({ id: "scan-vault", name: "Scan vault", callback: () => this.scanVault() });
     for (const command of this.marker.commands()) this.addCommand(command);
     this.addSettingTab(new SlopChopSettingTab(this.app, this));
 
@@ -97,6 +103,7 @@ class SlopChopPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
         this.current.modified(file);
+        this.scan.touch(file);
         this.chopper.moved(file);
       }),
     );
@@ -104,11 +111,17 @@ class SlopChopPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("rename", (file, from) => {
         this.ignores.rename(from, file.path);
+        this.scan.rename(from, file.path);
         if (this.scope.rename(from, file.path)) this.saveData(this.settings);
         this.rescope();
       }),
     );
-    this.registerEvent(this.app.vault.on("delete", (file) => this.ignores.forget(file.path)));
+    this.registerEvent(
+      this.app.vault.on("delete", (file) => {
+        this.ignores.forget(file.path);
+        this.scan.forget(file.path);
+      }),
+    );
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, owner) => {
         const ranges = selectedRanges(editor);
@@ -130,6 +143,7 @@ class SlopChopPlugin extends Plugin {
 
   // onunload stops the engine and its worker.
   onunload() {
+    this.scan.close();
     this.current.close();
     this.marker.live.close();
     this.chopper.close();
@@ -145,6 +159,12 @@ class SlopChopPlugin extends Plugin {
   // openPanel shows the panel.
   openPanel() {
     return openPanel(this.app);
+  }
+
+  // scanVault shows the results of the vault and starts a scan.
+  async scanVault() {
+    await openScan(this.app);
+    await this.scan.start();
   }
 
   // accept takes the findings of a note and returns them with ignored set on the ones that are. A
@@ -186,6 +206,7 @@ class SlopChopPlugin extends Plugin {
     const mark = (text, findings) => this.ignores.mark(file.path, text, findings);
     this.marker.live.reflag(file, mark);
     this.current.reflag(file, mark);
+    this.scan.touch(file);
     this.recheck();
   }
 
@@ -228,6 +249,11 @@ class SlopChopPlugin extends Plugin {
   // for a preset of its own.
   async engineSettings(file = null) {
     await this.scope.ready(file);
+    return this.settingsFor(file);
+  }
+
+  // settingsFor returns the same at once, for when the preset names are known.
+  settingsFor(file) {
     const { preset } = this.scope.of(file);
     return engineSettings(preset ? { ...this.settings, preset } : this.settings);
   }
@@ -236,6 +262,7 @@ class SlopChopPlugin extends Plugin {
   async saveSettings() {
     this.marker.refresh();
     this.current.recheck();
+    this.scan.notify();
     if (this.statusBar) this.statusBar.show(this.settings.statusBar);
     await this.saveData(this.settings);
   }
