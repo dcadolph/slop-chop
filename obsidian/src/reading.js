@@ -5,8 +5,9 @@
 const { Notice } = require("obsidian");
 const { Text } = require("@codemirror/state");
 const { linkedNote } = require("./links");
-const { fixOf, newTell } = require("./marks");
+const { fixesOf, newTell } = require("./marks");
 const { Note } = require("./note");
+const { missedFixes } = require("./tell");
 
 // Reading holds the tells of one note in reading view. onChange is called when there is something
 // new to show.
@@ -43,7 +44,7 @@ class Reading {
       if (engine.mode !== "worker") return;
       const settings = await this.plugin.engineSettings(this.file);
       const text = await app.vault.cachedRead(this.file);
-      const answer = await engine.check(text, settings, { key: this, version });
+      const answer = await engine.check(text, settings, { key: this, version, ignored: this.plugin.ignores.locate(this.file.path, text) });
       if (!answer) return;
       this.text = text;
       this.tells = this.plugin.accept(this.file, text, answer.findings).map((finding) => this.placed(finding));
@@ -70,32 +71,33 @@ class Reading {
     return linkedNote(this.plugin.app, this.file, doc, from);
   }
 
-  // fix fixes one tell in the file.
-  async fix(tell) {
+  // fix fixes tells in the file, in one step.
+  async fix(tells) {
     if (this.fixing) return;
-    const linked = tell.finding.heading ? this.linked(tell) : "";
+    const linked = tells.map((t) => (t.finding.heading ? this.linked(t) : "")).find(Boolean);
     if (linked) {
       new Notice(linked);
       return;
     }
     this.fixing = true;
     try {
-      const change = fixOf(tell, (from, to) => this.text.slice(from, to));
-      if (!change || !(await this.note.apply(this.text, [change]))) {
-        new Notice("The note has changed here, so nothing was fixed.");
-      }
+      const { text } = this;
+      const changes = fixesOf(tells, (from, to) => text.slice(from, to));
+      const applied = changes.length > 0 && (await this.note.apply(text, changes));
+      if (applied) this.plugin.carryIgnored(this.file, text, changes);
+      const missed = missedFixes(applied ? changes.length : 0, tells.length);
+      if (missed) new Notice(missed);
       await this.load();
     } finally {
       this.fixing = false;
     }
   }
 
-  // ignore hides one tell where it stands.
-  ignore(tell) {
-    this.plugin.ignores.add(this.file.path, this.text, tell.finding);
-    this.tells = this.tells.filter((t) => t !== tell);
+  // reflag sets which tells are ignored, after that changed.
+  reflag(mark) {
+    const findings = mark(this.text, this.tells.map((t) => t.finding));
+    this.tells = this.tells.map((t, i) => ({ ...t, finding: findings[i] }));
     this.onChange();
-    this.plugin.recheck();
   }
 
   // jump scrolls the note to a tell. Reading view goes by line.

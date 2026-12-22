@@ -20,7 +20,7 @@ function kind(finding) {
 
 // isMarked reports whether a finding is underlined in the note.
 function isMarked(finding) {
-  return isTell(finding) && !INVISIBLE.test(finding.match);
+  return isTell(finding) && !finding.ignored && !INVISIBLE.test(finding.match);
 }
 
 // swap returns the match and its replacement as a reader sees them. A rule that cuts a phrase also
@@ -50,4 +50,10 @@ function keepable(finding) {
   return (at < 0 ? finding.match : finding.rule.slice(at + 1)).replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-module.exports = { INVISIBLE, clip, isMarked, keepable, kind, swap };
+// missedFixes says what a fix left undone because the note had changed there, or nothing.
+function missedFixes(fixed, wanted) {
+  if (fixed === 0) return "The note has changed here, so nothing was fixed.";
+  return fixed < wanted ? `Fixed ${fixed} of ${wanted}. The note has changed at the rest.` : "";
+}
+
+module.exports = { INVISIBLE, clip, isMarked, keepable, kind, missedFixes, swap };

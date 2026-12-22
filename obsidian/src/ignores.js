@@ -44,12 +44,61 @@ class Ignores {
     return { rule, match, sentence: hash(body.trim()), span: around.length };
   }
 
-  // add ignores a finding of the note at path.
-  add(path, text, finding) {
-    const entry = this.entry(text, sentences(text), finding);
-    if (this.find(path, entry)) return;
-    (this.notes[path] ||= []).push(entry);
-    this.save();
+  // add ignores findings of the note at path, and returns the entries that are new.
+  add(path, text, findings) {
+    const all = sentences(text);
+    const fresh = [];
+    for (const finding of findings) {
+      const entry = this.entry(text, all, finding);
+      if (this.find(path, entry)) continue;
+      (this.notes[path] ||= []).push(entry);
+      fresh.push(entry);
+    }
+    if (fresh.length > 0) this.save();
+    return fresh;
+  }
+
+  // remove stops ignoring findings of the note at path.
+  remove(path, text, findings) {
+    const all = sentences(text);
+    this.drop(path, findings.map((f) => this.entry(text, all, f)));
+  }
+
+  // drop takes entries of the note at path out again.
+  drop(path, entries) {
+    const gone = new Set(entries.map((e) => this.find(path, e)));
+    if (this.notes[path]) this.replace(path, this.notes[path].filter((e) => !gone.has(e)));
+  }
+
+  // locate returns the ignored tells of the note at path as they stand in text, with no check needed.
+  locate(path, text) {
+    const entries = (path && this.notes[path]) || [];
+    const all = entries.length > 0 ? sentences(text) : [];
+    const out = [];
+    for (const { rule, match, sentence } of entries) {
+      for (let start = text.indexOf(match); match && start >= 0; start = text.indexOf(match, start + 1)) {
+        const tell = { rule, match, start, end: start + match.length };
+        if (this.entry(text, all, tell).sentence === sentence) out.push(tell);
+      }
+    }
+    return out;
+  }
+
+  // moved returns the ignored tells of the note at path as they stand once changes of ours are made to
+  // text. A chop of the words around a tell is no reason to stop ignoring it.
+  moved(path, text, changes) {
+    return this.locate(path, text)
+      .filter((t) => !changes.some((c) => c.from < t.end && c.to > t.start))
+      .map((t) => {
+        const shift = changes.reduce((n, c) => (c.to <= t.start ? n + c.insert.length - (c.to - c.from) : n), 0);
+        return { ...t, start: t.start + shift, end: t.end + shift };
+      });
+  }
+
+  // mark returns findings of the note at path, with ignored set on the ones that are.
+  mark(path, text, findings) {
+    const { ignored } = this.split(path, text, findings);
+    return findings.map((f) => ({ ...f, ignored: ignored.includes(f) }));
   }
 
   // find returns the saved entry equal to one, if any.

@@ -26,20 +26,26 @@ const setTint = StateEffect.define();
 // setPicked names the tell picked in the panel, which is tinted too, or null.
 const setPicked = StateEffect.define();
 
-// dropTell takes the tell with an id out, for one that was just ignored.
-const dropTell = StateEffect.define();
+// setIgnored gives the findings of all the tells again, in order, after some were ignored or no
+// longer are.
+const setIgnored = StateEffect.define();
 
 // setOpen opens the popover on a tell, or closes it with null.
 const setOpen = StateEffect.define();
 
 let lastId = 0;
 
-// newTell turns a finding of the text as it stands into a tell. One that is not marked is cleanup,
-// which only the panel shows.
+// newTell turns a finding of the text as it stands into a tell. One that is not marked is cleanup or
+// ignored, which only the panel shows.
 function newTell(finding) {
   const { match } = swap(finding);
   const from = finding.start;
   return { id: ++lastId, from, to: from + match.length, text: match, finding, marked: isMarked(finding), held: false };
+}
+
+// standing returns the finding of a tell where its text stands now.
+function standing({ finding, from }) {
+  return { ...finding, start: from, end: from + finding.match.length };
 }
 
 // letter reports whether a character can be part of a word.
@@ -99,14 +105,16 @@ function placed(tells, { findings, range, typing }, state) {
   return [...kept, ...fresh].sort((a, b) => a.from - b.from || a.to - b.to);
 }
 
-// tellsField holds every tell of the note, in order, and its cleanup.
+// tellsField holds every tell of the note, in order, with its cleanup and the ignored ones.
 const tellsField = StateField.define({
   create: () => [],
   update(tells, tr) {
     let next = tr.docChanged && tells.length > 0 ? moved(tells, tr.changes, tr.state.doc) : tells;
     for (const effect of tr.effects) {
       if (effect.is(setTells)) next = placed(next, effect.value, tr.state);
-      else if (effect.is(dropTell)) next = next.filter((t) => t.id !== effect.value);
+      else if (effect.is(setIgnored)) {
+        next = next.map((t, i) => ({ ...t, finding: effect.value[i], marked: isMarked(effect.value[i]) }));
+      }
     }
     return tr.docChanged || tr.selection ? release(next, tr.state) : next;
   },
@@ -201,9 +209,12 @@ function showFindings(view, findings, range = null) {
   view.dispatch({ effects: setTells.of({ findings, range, typing: view.hasFocus }) });
 }
 
-// removeTell takes one tell out of a view at once, ahead of the next check.
-function removeTell(view, tell) {
-  view.dispatch({ effects: dropTell.of(tell.id) });
+// markIgnored sets which tells of a view are ignored at once, ahead of the next check. mark takes the
+// text and the findings and returns them with ignored set.
+function markIgnored(view, mark) {
+  const tells = view.state.field(tellsField);
+  const now = mark(view.state.doc.toString(), tells.map(standing));
+  view.dispatch({ effects: setIgnored.of(tells.map((t, i) => ({ ...t.finding, ignored: now[i].ignored }))) });
 }
 
 // pickTell tints the tell picked in the panel, or none.
@@ -229,26 +240,37 @@ function closeTell(view, focus = false) {
   if (focus) view.focus();
 }
 
-// fixOf returns the change that fixes one tell, or null. read returns the text between two places.
-// When the words right around the match have changed, only the match itself is swapped.
-function fixOf(tell, read) {
+// fixOf returns the change that fixes one tell, or null. read returns the text between two places,
+// and nothing before floor may change. When the words right around the match have changed, only the
+// match itself is swapped.
+function fixOf(tell, read, floor) {
   const { finding } = tell;
   if (finding.replacement === undefined) return null;
   const tries = [{ start: finding.start, was: finding.match, text: finding.replacement }];
   if (finding.patch) tries.unshift(finding.patch);
   for (const { start, was, text } of tries) {
     const from = tell.from + start - finding.start;
-    if (from >= 0 && read(from, from + was.length) === was) return { from, to: from + was.length, insert: text };
+    if (from >= floor && read(from, from + was.length) === was) return { from, to: from + was.length, insert: text };
   }
   return null;
 }
 
-// fixTell fixes one tell as one step and reports whether it did.
-function fixTell(view, tell) {
+// fixesOf returns the changes that fix tells, in order, leaving out any whose text has changed.
+function fixesOf(tells, read) {
+  const out = [];
+  for (const tell of [...tells].sort((a, b) => a.from - b.from)) {
+    const change = fixOf(tell, read, out.length > 0 ? out.at(-1).to : 0);
+    if (change) out.push(change);
+  }
+  return out;
+}
+
+// fixTells fixes tells as one step and returns the changes it made.
+function fixTells(view, tells) {
   const { doc, readOnly } = view.state;
-  const changes = readOnly ? null : fixOf(tell, (from, to) => doc.sliceString(from, to));
-  if (changes) view.dispatch({ changes, userEvent: USER_EVENT });
-  return Boolean(changes);
+  const changes = readOnly ? [] : fixesOf(tells, (from, to) => doc.sliceString(from, to));
+  if (changes.length > 0) view.dispatch({ changes, userEvent: USER_EVENT });
+  return changes;
 }
 
 // nextTell moves the cursor to the next tell, or the one before it, going around at the ends.
@@ -404,6 +426,6 @@ function drawing(actions) {
 }
 
 module.exports = {
-  canOpen, drawing, fixOf, fixTell, jumpTo, newTell, nextTell, openTell, pickTell, removeTell, showFindings, tellAtCursor,
-  tellsField, tracking,
+  canOpen, drawing, fixTells, fixesOf, jumpTo, markIgnored, newTell, nextTell, openTell, pickTell, showFindings, standing,
+  tellAtCursor, tellsField, tracking,
 };

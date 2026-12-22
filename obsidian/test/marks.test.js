@@ -227,7 +227,7 @@ test("an ignored tell goes when its sentence changes, and not before", () => {
   const text = "One robust plan. Two robust plans.\nThree";
   assert.deepStrictEqual(sentences(text).map((s) => text.slice(s.from, s.to).trim()), ["One robust plan.", "Two robust plans.", "Three"]);
   const finding = { rule: "replace", match: "robust", start: 4, end: 10 };
-  ignores.add("a/n.md", text, finding);
+  ignores.add("a/n.md", text, [finding]);
   ignores.prune("a/n.md", "Before. " + text);
   assert.strictEqual(ignores.count(), 1);
   ignores.rename("a", "b");

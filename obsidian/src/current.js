@@ -62,6 +62,11 @@ class Current {
     if (this.reading) this.reading.load();
   }
 
+  // reflag sets which tells of a file are ignored in reading view, after that changed.
+  reflag(file, mark) {
+    if (this.reading && this.reading.file === file) this.reading.reflag(mark);
+  }
+
   // rescope hears that a note may have been turned on or off, or given another preset.
   rescope() {
     const { reading } = this;
@@ -121,13 +126,16 @@ class Current {
   // the tell was listed, so each looks up where it stands now, and one that is gone is left alone.
   editorActions(cm) {
     const { actions } = this.plugin.marker;
-    const now = (run) => (tell) => {
-      const standing = (cm.state.field(marks.tellsField, false) || []).find((t) => t.id === tell.id);
-      return standing && run(cm, standing);
+    const all = (run) => (tells) => {
+      const ids = new Set(tells.map((t) => t.id));
+      const standing = (cm.state.field(marks.tellsField, false) || []).filter((t) => ids.has(t.id));
+      return standing.length > 0 && run(cm, standing);
     };
+    const now = (run) => (tell) => all((_, [standing]) => run(cm, standing))([tell]);
     return {
-      fix: now(actions.fix),
-      ignore: now(actions.ignore),
+      fix: all(actions.fix),
+      ignore: all(actions.ignore),
+      unignore: all(actions.unignore),
       keep: now(actions.keep),
       linked: now(actions.linked),
       canIgnore: true,
@@ -139,15 +147,19 @@ class Current {
 
   // readingActions returns what can be done with a tell in reading view.
   readingActions(reading) {
+    const { plugin } = this;
+    const { file } = reading;
+    const findings = (tells) => tells.map((t) => t.finding);
     return {
-      fix: (tell) => reading.fix(tell),
-      ignore: (tell) => reading.ignore(tell),
-      keep: (tell) => this.plugin.marker.keep(tell),
+      fix: (tells) => reading.fix(tells),
+      ignore: (tells) => plugin.ignore(file, reading.text, findings(tells)),
+      unignore: (tells) => plugin.unignore(file, reading.text, findings(tells)),
+      keep: (tell) => plugin.marker.keep(tell),
       linked: (tell) => reading.linked(tell),
       canIgnore: true,
       jump: (tell) => reading.jump(tell),
       pick: () => {},
-      focus: () => this.plugin.app.workspace.setActiveLeaf(reading.view.leaf, { focus: true }),
+      focus: () => plugin.app.workspace.setActiveLeaf(reading.view.leaf, { focus: true }),
     };
   }
 

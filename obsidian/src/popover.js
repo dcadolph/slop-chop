@@ -16,8 +16,8 @@ function maker(doc) {
 }
 
 // buildPopover returns the popover for tells that share a spot, the main one first. actions has
-// fix, ignore, and keep, which take the view and a tell, canIgnore, which takes the view, and
-// linked, which says why a tell in a heading cannot be fixed here, or returns nothing.
+// fix and ignore, which take the view and a list of tells, keep, which takes the view and a tell,
+// canIgnore, which takes the view, and linked, which says why a tell in a heading cannot be fixed here, or returns nothing.
 function buildPopover(view, tells, actions, close) {
   const doc = view.dom.ownerDocument;
   const add = maker(doc);
@@ -32,8 +32,8 @@ function buildPopover(view, tells, actions, close) {
     close();
   });
   const here = {
-    fix: (tell) => actions.fix(view, tell),
-    ignore: (tell) => actions.ignore(view, tell),
+    fix: (list) => actions.fix(view, list),
+    ignore: (list) => actions.ignore(view, list),
     keep: (tell) => actions.keep(view, tell),
     linked: (tell) => actions.linked(view, tell),
     canIgnore: actions.canIgnore(view),
@@ -41,7 +41,7 @@ function buildPopover(view, tells, actions, close) {
   for (const tell of tells) {
     const section = add(root, "section", "slop-chop-tell");
     addSwap(add, section, tell);
-    addChoices(add, section, tell, here, close);
+    addChoices(add, section, [tell], here, close);
   }
   return root;
 }
@@ -62,13 +62,22 @@ function addSwap(add, section, { finding }) {
   }
 }
 
-// addChoices adds why a tell is one and the buttons for it. actions has fix, ignore, keep, and
-// linked, which take the tell, and canIgnore. before runs ahead of what a button does.
-function addChoices(add, section, tell, actions, before = () => {}) {
+// fixable reports whether tells can be fixed from one button. A heading is only ever fixed by itself.
+function fixable(tells) {
+  const [{ finding }] = tells;
+  return finding.replacement !== undefined && !finding.ignored && !(finding.heading && tells.length > 1);
+}
+
+// addChoices adds why a tell is one and the buttons for it, or for every place of the same tell.
+// actions has fix, ignore, and unignore, which take the tells, keep and linked, which take one, and
+// canIgnore. before runs ahead of what a button does.
+function addChoices(add, section, tells, actions, before = () => {}) {
+  const [tell] = tells;
   const { finding } = tell;
   const { replacement } = finding;
   add(section, "p", "slop-chop-reason", finding.reason);
-  const linked = replacement !== undefined && finding.heading ? actions.linked(tell) : "";
+  const all = tells.length > 1 ? ` all ${tells.length}` : "";
+  const linked = replacement !== undefined && finding.heading && !finding.ignored ? actions.linked(tell) : "";
   if (linked) add(section, "p", "slop-chop-linked", linked);
   const row = add(section, "div", "slop-chop-buttons");
   const button = (label, className, run) => {
@@ -76,13 +85,17 @@ function addChoices(add, section, tell, actions, before = () => {}) {
     el.type = "button";
     el.addEventListener("click", () => {
       before();
-      run(tell);
+      run();
     });
   };
-  if (replacement !== undefined && !linked) button("Fix", "mod-cta", actions.fix);
-  if (actions.canIgnore) button("Ignore", "", actions.ignore);
+  if (finding.ignored) {
+    button(`Stop ignoring${all}`, "", () => actions.unignore(tells));
+    return;
+  }
+  if (fixable(tells) && !linked) button(`Fix${all}`, "mod-cta", () => actions.fix(tells));
+  if (actions.canIgnore) button(`Ignore${all}`, "", () => actions.ignore(tells));
   const word = keepable(finding);
-  if (word) button(`Always keep “${clip(word)}”`, "", actions.keep);
+  if (word) button(`Always keep “${clip(word)}”`, "", () => actions.keep(tell));
 }
 
-module.exports = { addChoices, addSwap, buildPopover, maker };
+module.exports = { addChoices, addSwap, buildPopover, fixable, maker };

@@ -2,7 +2,7 @@
    one note share one check. */
 "use strict";
 
-const { showFindings } = require("./marks");
+const { markIgnored, showFindings } = require("./marks");
 
 // PAUSE_MS is how long typing has to stop before a check.
 const PAUSE_MS = 600;
@@ -15,12 +15,13 @@ const SLOW_MS = 300;
 const AT_ONCE_MS = 30;
 
 // Live runs the checks. settings resolves with the engine settings for a file, and scope says which
-// files are left alone. fileOf returns the file an editor state shows, or null. accept takes a
-// file, its text, and its findings and returns the ones to show. Each note keeps the score of its
+// files are left alone. fileOf returns the file an editor state shows, or null. ignored
+// takes a file and its text and returns the tells to leave out of the score. accept takes those and
+// the findings and returns the findings to show. Each note keeps the score of its
 // last whole check, and onChange hears a note's key when there is something new to show for it.
 class Live {
-  constructor({ engine, settings, scope, fileOf, accept, clock = performance }) {
-    Object.assign(this, { engine, settings, scope, fileOf, accept, clock });
+  constructor({ engine, settings, scope, fileOf, ignored, accept, clock = performance }) {
+    Object.assign(this, { engine, settings, scope, fileOf, ignored, accept, clock });
     this.notes = new Map();
     this.ready = false;
     this.enabled = true;
@@ -136,6 +137,14 @@ class Live {
     }
   }
 
+  // reflag sets which tells of a file are ignored, in every pane, after that changed.
+  reflag(file, mark) {
+    const note = this.notes.get(file);
+    if (!note) return;
+    for (const pane of note.views.keys()) markIgnored(pane, mark);
+    this.onChange(file);
+  }
+
   // clear takes the tells out of a note that is left alone.
   clear(note) {
     note.error = null;
@@ -202,7 +211,7 @@ class Live {
     this.onChange(note.key);
     let answer;
     try {
-      answer = await this.engine.check(text, settings, { key: note.key, version, range });
+      answer = await this.engine.check(text, settings, { key: note.key, version, range, ignored: range ? [] : this.ignored(file, text) });
     } finally {
       note.running--;
     }

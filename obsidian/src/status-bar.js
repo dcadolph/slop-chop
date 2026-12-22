@@ -39,9 +39,10 @@ class StatusBar {
       this.el.toggle(false);
       return;
     }
-    const { band, short, count, tells } = summarize(state);
+    const { band, short, count, tells, habits } = summarize(state);
+    const said = count === 0 && habits.length > 0 ? "No tells, but some habits add to the score" : tells;
     this.el.setText(short ? tells : `Slop ${state.score.value}`);
-    this.el.setAttribute("aria-label", short ? `Too short to score. ${tells}.` : `${band}. ${tells}.`);
+    this.el.setAttribute("aria-label", short ? `Too short to score. ${tells}.` : `${band}. ${said}.`);
     this.el.toggle(!short || count > 0);
   }
 }

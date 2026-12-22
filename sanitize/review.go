@@ -38,3 +38,13 @@ func (s *Sanitizer) Read(text string) ([]Finding, Score) {
 	findings := s.Check(text)
 	return findings, s.scoreFindings(text, findings)
 }
+
+// Rescore rates text again with only the kept findings of a check, for a writer who chose to ignore
+// the others. was is the score with all of them. Where two tells start at the same place only the
+// first counts, so leaving that one out can let a heavier one in. Ignoring a tell must never raise
+// a score, so the value stays at or below what it was.
+func (s *Sanitizer) Rescore(text string, was Score, kept []Finding) Score {
+	now := s.scoreFindings(text, kept)
+	now.Value = min(now.Value, was.Value)
+	return now
+}

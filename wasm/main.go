@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"syscall/js"
 
@@ -197,6 +198,31 @@ type checkRequest struct {
 	// Range reads one part of the text by itself, with the rest as context. The answer then has
 	// findings and no score, since a score rates a whole text.
 	Range *sanitize.UTF16Span `json:"range"`
+	// Ignored are findings the writer chose to ignore. They are still listed, and the score of the
+	// text leaves them out.
+	Ignored []ignoredFinding `json:"ignored"`
+}
+
+// ignoredFinding names one finding of a text by its rule and place.
+type ignoredFinding struct {
+	// Rule is the rule that fired.
+	Rule string `json:"rule"`
+	sanitize.UTF16Span
+}
+
+// leaveOut scores the side of text again without the ignored findings, if it has any of them.
+func (c *checkSide) leaveOut(s *sanitize.Sanitizer, text string, ignored []ignoredFinding) {
+	kept := make([]sanitize.Finding, 0, len(c.Findings))
+	for _, f := range c.Findings {
+		if !slices.Contains(ignored, ignoredFinding{Rule: f.Rule, UTF16Span: f.UTF16Span}) {
+			kept = append(kept, f.Finding)
+		}
+	}
+	if len(kept) == len(c.Findings) {
+		return
+	}
+	c.Score = s.Rescore(text, c.Score, kept)
+	c.Band = c.Score.Band()
 }
 
 // checkFinding is one finding with what an editor needs to mark and explain it.
@@ -302,6 +328,7 @@ func check(_ js.Value, args []js.Value) any {
 		if err != nil {
 			return errJSON(err)
 		}
+		side.leaveOut(s, req.Text, req.Ignored)
 		return marshal(checkResult{checkSide: side})
 	}
 	r := s.KeepHeadings().Review(req.Text)
@@ -309,6 +336,7 @@ func check(_ js.Value, args []js.Value) any {
 	if err != nil {
 		return errJSON(err)
 	}
+	before.leaveOut(s, req.Text, req.Ignored)
 	after, err := readSide(s, voice, r.Output, r.Remaining, r.ScoreAfter)
 	if err != nil {
 		return errJSON(err)

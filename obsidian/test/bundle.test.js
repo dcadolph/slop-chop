@@ -482,8 +482,8 @@ test("excluded folders are added, refused, and taken out on the settings page", 
 
 test("Clear all brings the ignored tells back after a confirm", async (t) => {
   const plugin = await open(t);
-  plugin.ignores.add("a.md", "We delve.", { rule: "word:delve", match: "delve", start: 3, end: 8 });
-  plugin.ignores.add("b.md", "We delve.", { rule: "word:delve", match: "delve", start: 3, end: 8 });
+  plugin.ignores.add("a.md", "We delve.", [{ rule: "word:delve", match: "delve", start: 3, end: 8 }]);
+  plugin.ignores.add("b.md", "We delve.", [{ rule: "word:delve", match: "delve", start: 3, end: 8 }]);
   const row = (await page(plugin))["Ignored tells"];
   assert.strictEqual(row.desc, "2 tells in 2 notes.");
   row.control.press();

@@ -2,8 +2,8 @@
 "use strict";
 
 const { ItemView, setIcon } = require("obsidian");
-const { canFix, contextAfter, contextBefore, isTell } = require("./chop");
-const { addChoices, maker } = require("./popover");
+const { canFix, contextAfter, contextBefore, isTell, plural } = require("./chop");
+const { addChoices, fixable, maker } = require("./popover");
 const { summarize } = require("./score");
 const { INVISIBLE, clip, swap } = require("./tell");
 
@@ -29,13 +29,18 @@ const MESSAGES = {
   checking: "Checking…",
 };
 
+// CLOSED are the groups that stay closed until someone opens them.
+const CLOSED = new Set(["tidy", "ignored"]);
+
 // sections sorts tells into the groups of the panel, each with its rows in the order of the note. A
 // tell that comes up MANY times or more is one row with all its places.
 function sections(tells) {
+  const live = tells.filter((t) => !t.finding.ignored);
   const groups = [
-    { id: "fix", name: "Can fix", tells: tells.filter((t) => isTell(t.finding) && canFix(t.finding)) },
-    { id: "you", name: "Needs you", tells: tells.filter((t) => isTell(t.finding) && !canFix(t.finding)) },
-    { id: "tidy", name: "Tidy up", tells: tells.filter((t) => !isTell(t.finding)) },
+    { id: "fix", name: "Can fix", tells: live.filter((t) => isTell(t.finding) && canFix(t.finding)) },
+    { id: "you", name: "Needs you", tells: live.filter((t) => isTell(t.finding) && !canFix(t.finding)) },
+    { id: "tidy", name: "Tidy up", tells: live.filter((t) => !isTell(t.finding)) },
+    { id: "ignored", name: "Ignored", tells: tells.filter((t) => t.finding.ignored) },
   ];
   for (const group of groups) {
     const same = new Map();
@@ -45,16 +50,29 @@ function sections(tells) {
       same.get(key).push(tell);
     }
     group.rows = [...same]
-      .flatMap(([key, all]) => (all.length >= MANY ? [{ key, tells: all }] : all.map((t) => ({ key: String(t.id), tells: [t] }))))
+      .flatMap(([key, all]) => (all.length >= MANY ? [{ key, tells: all }] : all.map((t) => ({ key: keyFor(t), tells: [t] }))))
       .sort((a, b) => a.tells[0].from - b.tells[0].from);
   }
   return groups.filter((g) => g.tells.length > 0);
+}
+
+// keyFor returns the key of the row of one tell. It changes when the tell is ignored, so the keyboard
+// goes on to the next row and does not follow it.
+function keyFor({ id, finding }) {
+  return finding.ignored ? `ignored ${id}` : String(id);
 }
 
 // sentence returns an error as one sentence.
 function sentence(text) {
   const line = text.trim().split("\n", 1)[0].replace(/[.\s]*$/, ".");
   return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+// noTells says how a note with no tells is doing, given its habits and how much there is to tidy.
+function noTells(habits, tidy) {
+  if (habits.length > 0) return "No single phrase to fix. This score comes from habits across the note.";
+  if (tidy > 0) return `No tells. ${plural(tidy, "small thing")} to tidy.`;
+  return "Nothing to chop. This one reads clean.";
 }
 
 // Panel draws the panel into a page element.
@@ -133,7 +151,7 @@ class Panel {
   drawNote(state) {
     const { add, root } = this;
     const groups = sections(state.tells);
-    const { band, short, count, tells } = summarize(state);
+    const { band, short, count, tells, ignored, habits } = summarize(state);
     const head = add(root, "div", "slop-chop-head");
     const score = add(head, "div", state.running ? "slop-chop-score is-checking" : "slop-chop-score");
     if (short) {
@@ -143,16 +161,30 @@ class Panel {
       add(score, "span", "slop-chop-band", band);
     }
     this.drawAbout(head, score);
-    add(head, "p", "slop-chop-count", `${tells} in ${state.score.words} ${state.score.words === 1 ? "word" : "words"}`);
+    const line = add(head, "p", "slop-chop-count", `${tells} in ${plural(state.score.words, "word")}`);
+    if (ignored > 0) {
+      line.append(", ");
+      this.button(line, `${ignored} ignored`, "slop-chop-link", () => this.show("ignored"));
+    }
     if (state.unknown) {
       add(head, "p", "slop-chop-count", `There is no preset named “${clip(state.unknown)}”, so this note uses your settings.`);
     }
     this.drawChop(head, state.tells);
-    if (count === 0 && !short && state.band === "low") {
-      add(root, "p", "slop-chop-message", groups.length > 0 ? "This one reads clean." : "Nothing to chop. This one reads clean.");
-    }
+    const tidy = groups.find((g) => g.id === "tidy");
+    if (count === 0 && !short) add(root, "p", "slop-chop-message", noTells(habits, tidy ? tidy.tells.length : 0));
     const text = state.text();
-    for (const group of groups) this.drawGroup(group, text);
+    const drawAll = (of) => groups.filter((g) => CLOSED.has(g.id) === of).forEach((g) => this.drawGroup(g, text));
+    drawAll(false);
+    if (habits.length > 0) this.drawHabits(habits);
+    drawAll(true);
+  }
+
+  // drawHabits lists what holds the score up besides single tells. There is nothing to press.
+  drawHabits(habits) {
+    const section = this.add(this.root, "section", "slop-chop-group");
+    this.add(section, "h6", "slop-chop-group-name", "Habits");
+    const list = this.add(section, "ul", "slop-chop-rows");
+    for (const habit of habits) this.add(list, "li", "slop-chop-habit", habit);
   }
 
   // drawAbout adds the button that says what the score is. The words also show in place, since a
@@ -171,24 +203,26 @@ class Panel {
   // drawChop adds the button that chops the note, with how many tells that fixes, and the one that
   // shows the changes first. A note with only cleanup left has that counted.
   drawChop(head, tells) {
-    const fixable = tells.filter((t) => canFix(t.finding));
-    const count = fixable.filter((t) => isTell(t.finding)).length;
-    const label = count === 0 && fixable.length > 0 ? `Tidy ${fixable.length}` : `Chop ${count}`;
+    const ready = tells.filter((t) => canFix(t.finding) && !t.finding.ignored);
+    const count = ready.filter((t) => isTell(t.finding)).length;
+    const tidy = ready.length - count;
+    const label = count > 0 ? `Chop ${count}` : tidy > 0 ? `Tidy ${tidy}` : "Chop note";
+    const also = count > 0 && tidy > 0 ? `. Also tidies ${plural(tidy, "spot")}.` : "";
     const row = this.add(head, "div", "slop-chop-main");
     const button = this.button(row, label, "mod-cta", this.chop);
-    button.setAttribute("aria-label", `Chop note: ${label}`);
+    button.setAttribute("aria-label", ready.length > 0 ? `Chop note: ${label}${also}` : label);
     const review = this.button(row, "Review", "", this.review);
     review.setAttribute("aria-label", "Review and chop note");
-    button.disabled = review.disabled = fixable.length === 0;
+    button.disabled = review.disabled = ready.length === 0;
   }
 
-  // drawGroup adds one group. Cleanup stays closed until someone opens it.
+  // drawGroup adds one group. Cleanup and ignored tells stay closed until someone opens them.
   drawGroup({ id, name, tells, rows }, text) {
     const section = this.add(this.root, "section", "slop-chop-group");
-    const closed = id === "tidy" && !this.open.has(id);
+    const closed = CLOSED.has(id) && !this.open.has(id);
     const title = this.add(section, "h6", "slop-chop-group-name");
     const label = `${name} ${tells.length}`;
-    if (id === "tidy") this.stop(title, id, label, !closed, () => this.toggle(id));
+    if (CLOSED.has(id)) this.stop(title, id, label, !closed, () => this.toggle(id));
     else title.textContent = label;
     if (closed) return;
     const list = this.add(section, "ul", "slop-chop-rows");
@@ -209,16 +243,14 @@ class Panel {
     this.drawMatch(row, tell, text, many);
     if (many) this.add(row, "span", "slop-chop-tag", `${tells.length} places`);
     if (tell.finding.heading) this.add(row, "span", "slop-chop-tag", "Heading");
-    if (!many) this.places.set(key, tell);
+    this.places.set(key, tells);
     if (!open) return;
-    if (many) {
-      const inner = this.add(item, "ul", "slop-chop-rows");
-      for (const one of tells) this.drawRow(inner, { key: String(one.id), tells: [one] }, text);
-      return;
-    }
     const detail = this.add(item, "div", "slop-chop-detail");
     detail.dataset.of = key;
-    addChoices(this.add, detail, tell, this.actions);
+    addChoices(this.add, detail, tells, this.actions);
+    if (!many) return;
+    const inner = this.add(item, "ul", "slop-chop-rows");
+    for (const one of tells) this.drawRow(inner, { key: keyFor(one), tells: [one] }, text);
   }
 
   // drawMatch writes a match with a few words around it and what a fix makes of it. A row for many
@@ -263,6 +295,14 @@ class Panel {
     this.render();
   }
 
+  // show opens a group and takes the keyboard to it.
+  show(id) {
+    this.at = id;
+    this.open.add(id);
+    this.render();
+    this.stops().find((el) => el.dataset.key === id)?.focus();
+  }
+
   // keyOf returns the key of the row that holds a page element, or undefined.
   keyOf(target) {
     const el = target.closest("[data-key], [data-of]");
@@ -275,7 +315,8 @@ class Panel {
     if (key === undefined) return;
     this.at = key;
     for (const el of this.stops()) el.tabIndex = el.dataset.key === key ? 0 : -1;
-    this.pick(this.places.get(key) || null);
+    const tells = this.places.get(key) || [];
+    this.pick(tells.length === 1 ? tells[0] : null);
   }
 
   // pick tints a tell in the note, or none.
@@ -291,14 +332,15 @@ class Panel {
     if (event.ctrlKey || event.metaKey || event.altKey || !this.actions) return;
     const stops = this.stops();
     const at = stops.findIndex((el) => el.dataset.key === this.keyOf(event.target));
-    const tell = this.places.get(this.keyOf(event.target));
+    const tells = this.places.get(this.keyOf(event.target));
+    const ready = tells && !tells[0].finding.ignored;
     const go = (to) => stops[Math.max(0, Math.min(to, stops.length - 1))]?.focus();
     const keys = {
       ArrowDown: () => go(at + 1),
       ArrowUp: () => go(at - 1),
       Escape: () => this.actions.focus(),
-      f: () => tell && tell.finding.replacement !== undefined && this.actions.fix(tell),
-      i: () => tell && this.actions.ignore(tell),
+      f: () => ready && fixable(tells) && this.actions.fix(tells),
+      i: () => ready && this.actions.ignore(tells),
     };
     const run = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
     if (!run) return;

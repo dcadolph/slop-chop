@@ -7,12 +7,14 @@
 "use strict";
 
 const { Plugin, Notice, MarkdownView, Platform } = require("obsidian");
+const { applyChanges } = require("./src/chop");
 const { Chopper } = require("./src/chopper");
 const { Current } = require("./src/current");
 const { Engine } = require("./src/engine");
 const { Ignores } = require("./src/ignores");
 const { Marker } = require("./src/marker");
 const { Note, noteInFront } = require("./src/note");
+const { showNotice } = require("./src/notice");
 const { PANEL, PanelView, openPanel } = require("./src/panel");
 const { Scope } = require("./src/scope");
 const { DEFAULT_SETTINGS, engineSettings } = require("./src/settings");
@@ -145,12 +147,46 @@ class SlopChopPlugin extends Plugin {
     return openPanel(this.app);
   }
 
-  // accept takes the findings of a note and returns the ones to show, without the ignored ones. A
+  // accept takes the findings of a note and returns them with ignored set on the ones that are. A
   // whole check also forgets what was ignored in a sentence that is gone.
   accept(file, text, findings, partial = false) {
     if (!file) return findings;
     if (!partial) this.ignores.prune(file.path, text);
-    return this.ignores.split(file.path, text, findings).shown;
+    return this.ignores.mark(file.path, text, findings);
+  }
+
+  // ignore hides findings of a note where they stand. Ignoring is no edit, so the editor cannot take
+  // back a whole group of them, and a notice can.
+  ignore(file, text, findings) {
+    const entries = this.ignores.add(file.path, text, findings);
+    this.reflag(file);
+    if (findings.length < 2) return;
+    showNotice(`Ignored ${findings.length} places.`, {
+      Undo: () => {
+        this.ignores.drop(file.path, entries);
+        this.reflag(file);
+      },
+    });
+  }
+
+  // unignore shows findings of a note again.
+  unignore(file, text, findings) {
+    this.ignores.remove(file.path, text, findings);
+    this.reflag(file);
+  }
+
+  // carryIgnored keeps tells ignored through changes of ours to the words around them.
+  carryIgnored(file, text, changes) {
+    const kept = this.ignores.moved(file.path, text, changes);
+    if (kept.length > 0) this.ignores.add(file.path, applyChanges(text, changes), kept);
+  }
+
+  // reflag shows at once which tells of a note are ignored now, and has its score worked out again.
+  reflag(file) {
+    const mark = (text, findings) => this.ignores.mark(file.path, text, findings);
+    this.marker.live.reflag(file, mark);
+    this.current.reflag(file, mark);
+    this.recheck();
   }
 
   // recheck reads the open notes again.

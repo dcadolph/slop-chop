@@ -8,7 +8,7 @@ const { Live } = require("./live");
 const marks = require("./marks");
 const { showNotice } = require("./notice");
 const { parseWords } = require("./settings");
-const { keepable } = require("./tell");
+const { keepable, missedFixes } = require("./tell");
 
 // fileOf returns the file an editor state shows, or null.
 function fileOf(state) {
@@ -26,12 +26,14 @@ class Marker {
       settings: (file) => plugin.engineSettings(file),
       scope: plugin.scope,
       fileOf,
+      ignored: (file, text) => (file ? plugin.ignores.locate(file.path, text) : []),
       accept: (file, text, findings, partial) => plugin.accept(file, text, findings, partial),
     });
     this.live.enabled = plugin.settings.underline;
     this.actions = {
-      fix: (view, tell) => this.fix(view, tell),
-      ignore: (view, tell) => this.ignore(view, tell),
+      fix: (view, tells) => this.fix(view, tells),
+      ignore: (view, tells) => this.ignore(view, tells),
+      unignore: (view, tells) => this.unignore(view, tells),
       keep: (_view, tell) => this.keep(tell),
       canIgnore: (view) => Boolean(fileOf(view.state)),
       linked: (view, tell) => this.linked(view, tell),
@@ -60,22 +62,31 @@ class Marker {
     this.live.recheck();
   }
 
-  // fix fixes one tell, unless its heading has links to it.
-  fix(view, tell) {
-    const linked = tell.finding.heading ? this.linked(view, tell) : "";
-    if (linked) new Notice(linked);
-    else if (!marks.fixTell(view, tell)) new Notice("The note has changed here, so nothing was fixed.");
+  // fix fixes tells in one step, unless one is in a heading that has links to it.
+  fix(view, tells) {
+    const linked = tells.map((t) => (t.finding.heading ? this.linked(view, t) : "")).find(Boolean);
+    if (linked) {
+      new Notice(linked);
+      return;
+    }
+    const file = fileOf(view.state);
+    const text = view.state.doc.toString();
+    const changes = marks.fixTells(view, tells);
+    if (file) this.plugin.carryIgnored(file, text, changes);
+    const missed = missedFixes(changes.length, tells.length);
+    if (missed) new Notice(missed);
   }
 
-  // ignore hides one tell where it stands.
-  ignore(view, tell) {
-    const { finding, from, to } = tell;
+  // ignore hides tells where they stand.
+  ignore(view, tells) {
     const file = fileOf(view.state);
-    if (!file) return;
-    this.plugin.ignores.add(file.path, view.state.doc.toString(), { ...finding, start: from, end: to });
-    marks.removeTell(view, tell);
-    this.live.onChange(file);
-    this.plugin.recheck();
+    if (file) this.plugin.ignore(file, view.state.doc.toString(), tells.map(marks.standing));
+  }
+
+  // unignore shows tells again that were ignored.
+  unignore(view, tells) {
+    const file = fileOf(view.state);
+    if (file) this.plugin.unignore(file, view.state.doc.toString(), tells.map(marks.standing));
   }
 
   // keep adds a tell's word to the voice, and offers to take it out again.
@@ -121,8 +132,8 @@ class Marker {
     });
     return [
       atCursor("explain-tell", "Explain tell at cursor", marks.openTell, (_tell, view) => marks.canOpen(view)),
-      atCursor("fix-tell", "Fix tell at cursor", this.actions.fix, (t) => t.finding.replacement !== undefined),
-      atCursor("ignore-tell", "Ignore tell at cursor", this.actions.ignore),
+      atCursor("fix-tell", "Fix tell at cursor", (view, tell) => this.fix(view, [tell]), (t) => t.finding.replacement !== undefined),
+      atCursor("ignore-tell", "Ignore tell at cursor", (view, tell) => this.ignore(view, [tell])),
       step("next-tell", "Next tell", 1),
       step("previous-tell", "Previous tell", -1),
       {
@@ -146,7 +157,7 @@ class Marker {
     const tell = this.tellAt(editor);
     if (!tell) return;
     const add = (title, icon, run) =>
-      menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(() => run(editor.cm, tell)));
+      menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(() => run(editor.cm, [tell])));
     if (tell.finding.replacement !== undefined) add("Fix", "scissors", this.actions.fix);
     add("Ignore", "eye-off", this.actions.ignore);
   }

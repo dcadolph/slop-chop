@@ -7,6 +7,7 @@ const { ChangesModal } = require("./changes-modal");
 const { Note } = require("./note");
 const { NOTICE_MS, showNotice } = require("./notice");
 const { ReviewModal } = require("./review-modal");
+const { habitsIn } = require("./score");
 
 // WAIT_MS is how long a chop may take before a notice says it is running.
 const WAIT_MS = 500;
@@ -57,21 +58,26 @@ class Chopper {
   }
 
   // plan works out what a chop of text would change. edits are the changes to make, and whole says
-  // whether they are all the engine would make.
+  // whether the engine has read the text they leave, with nothing in it ignored.
   async plan(note, text, ranges) {
     const settings = await this.settings(note.file);
-    const found = await this.engine.check(text, settings, { fix: true });
-    const { shown, ignored } = this.ignores.split(note.file && note.file.path, text, found.findings);
+    const path = note.file && note.file.path;
+    const found = await this.engine.check(text, settings, { fix: true, ignored: this.ignores.locate(path, text) });
+    const { shown, ignored } = this.ignores.split(path, text, found.findings);
     const all = found.edits || [];
     const edits = all.filter((e) => (!ranges || within(ranges, e)) && !ignored.some((f) => touches(e, f)));
-    return { text, ranges, settings, found, shown, edits, whole: edits.length === all.length };
+    return { text, ranges, settings, found, shown, edits, whole: edits.length === all.length && ignored.length === 0 };
   }
 
   // nothing says that a chop has nothing to change, and how many tells need the writer.
-  nothing({ ranges, shown }) {
+  nothing({ found, ranges, shown }) {
     const scope = ranges ? inside(shown, ranges) : shown;
     const left = needYou(scope.filter(isTell).length);
-    if (left) showNotice(`Nothing to fix by itself. ${left}`, { Show: () => this.openPanel() });
+    const show = { Show: () => this.openPanel() };
+    if (left) showNotice(`Nothing to fix by itself. ${left}`, show);
+    else if (!ranges && habitsIn(found.score).length > 0) {
+      showNotice("Nothing to chop. The score comes from habits across the note.", show);
+    }
     else new Notice("Nothing to chop.");
   }
 
@@ -102,10 +108,13 @@ class Chopper {
     const chosen = edits.filter((_, i) => ticked[i]);
     const declined = edits.filter((_, i) => !ticked[i]);
     const chop = new Chop(text, chosen);
+    const ignored = this.ignores.moved(note.file && note.file.path, text, chop.changes());
     // A partial chop leaves a text the engine has not read yet.
-    const after = plan.whole && declined.length === 0 ? found.after : await this.engine.check(chop.text(), plan.settings);
+    const after =
+      plan.whole && declined.length === 0 ? found.after : await this.engine.check(chop.text(), plan.settings, { ignored });
     if (!(await note.apply(text, chop.changes()))) return false;
-    const left = this.ignores.split(note.file && note.file.path, chop.text(), after.findings).shown;
+    if (ignored.length > 0) this.ignores.add(note.file.path, chop.text(), ignored);
+    const left = after.findings.filter((f) => !ignored.some((t) => t.rule === f.rule && t.start === f.start && t.end === f.end));
     const remaining = ranges ? inside(left, ranges.map((r) => chop.after(r))) : left;
     // A change someone turned down needs nothing more from them.
     const settled = declined.map((e) => {
@@ -145,8 +154,10 @@ class Chopper {
     const standing = chop.standing;
     // The editor reports the change while it is applied, so the chop has to match it by then.
     chop.putBack(...indexes);
+    const ignored = this.ignores.moved(note.file && note.file.path, text, reversal);
     const applied = reversal.length > 0 && (await note.apply(text, reversal));
     if (!applied) chop.standing = standing;
+    else if (ignored.length > 0) this.ignores.add(note.file.path, chop.text(), ignored);
     return applied;
   }
 

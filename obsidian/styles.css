@@ -234,6 +234,25 @@ label.slop-chop-change {
   font-size: var(--font-ui-small);
 }
 
+.slop-chop-panel button.slop-chop-link {
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  cursor: var(--cursor-link);
+  font-size: inherit;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.slop-chop-habit {
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  padding: var(--size-4-1) var(--size-4-2);
+}
+
 .slop-chop-message + button {
   margin-top: var(--size-4-3);
 }
@@ -330,7 +349,8 @@ label.slop-chop-change {
 }
 
 @media (hover: none) {
-  .slop-chop-panel button {
+  .slop-chop-panel button,
+  .slop-chop-panel button.slop-chop-link {
     min-height: 44px;
   }
 }
