@@ -183,6 +183,12 @@ label.slop-chop-change {
   padding: var(--size-4-2);
 }
 
+/* Outside a note the editor falls back to a monospace font. */
+.slop-chop-sample .cm-scroller {
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-medium);
+}
+
 .slop-chop-sample .cm-editor.cm-focused {
   outline: 2px solid var(--background-modifier-border-focus);
 }

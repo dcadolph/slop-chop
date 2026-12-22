@@ -232,7 +232,11 @@ jobs:
           mv versions.tmp obsidian/versions.json
           make obsidian
           git clone "https://x-access-token:${PLUGIN_TOKEN}@github.com/dcadolph/slop-chop-obsidian.git" plugin
-          cp obsidian/dist/main.js obsidian/manifest.json obsidian/versions.json plugin/
+          cp obsidian/dist/main.js obsidian/dist/styles.css obsidian/manifest.json obsidian/versions.json plugin/
+          # The store shows the README at the head of the plugin repo, so it and its pictures
+          # ship with the release they describe.
+          rm -rf plugin/pictures
+          cp -R obsidian/store/. plugin/
           # The plugin repo rebuilds the bundle from the monorepo for provenance. Its pin
           # lives in the ENGINE_REF file, updated here so the rebuild always uses the
           # commit this release was cut from.
@@ -240,7 +244,7 @@ jobs:
           cd plugin
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add main.js manifest.json versions.json ENGINE_REF
+          git add -A main.js styles.css manifest.json versions.json ENGINE_REF README.md pictures
           # A rebuild with no engine change produces the same bytes, so there is nothing to
           # commit and nothing to release.
           if git diff --cached --quiet; then
