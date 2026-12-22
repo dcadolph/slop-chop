@@ -31,3 +31,10 @@ func (s *Sanitizer) Review(text string) Review {
 		ScoreAfter: s.scoreFindings(out, remaining),
 	}
 }
+
+// Read checks text and scores it in one pass, returning what Check and Score return when called
+// in turn.
+func (s *Sanitizer) Read(text string) ([]Finding, Score) {
+	findings := s.Check(text)
+	return findings, s.scoreFindings(text, findings)
+}

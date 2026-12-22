@@ -117,7 +117,7 @@ func TestPrefilterChangesNothing(t *testing.T) {
 	}
 }
 
-// TestReviewMatchesParts checks that Review returns what the separate calls return.
+// TestReviewMatchesParts checks that Review and Read return what the separate calls return.
 func TestReviewMatchesParts(t *testing.T) {
 	t.Parallel()
 	s := cleaverSanitizer(t)
@@ -133,6 +133,14 @@ func TestReviewMatchesParts(t *testing.T) {
 		if diff := cmp.Diff(want, s.Review(text), cmpopts.EquateEmpty(),
 			cmpopts.IgnoreUnexported(Finding{})); diff != "" {
 			t.Errorf("text %d: Review mismatch (-want +got):\n%s", i, diff)
+		}
+		read, score := s.Read(text)
+		if diff := cmp.Diff(want.Findings, read, cmpopts.EquateEmpty(),
+			cmpopts.IgnoreUnexported(Finding{})); diff != "" {
+			t.Errorf("text %d: Read findings mismatch (-want +got):\n%s", i, diff)
+		}
+		if diff := cmp.Diff(want.Score, score); diff != "" {
+			t.Errorf("text %d: Read score mismatch (-want +got):\n%s", i, diff)
 		}
 	}
 }

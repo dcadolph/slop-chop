@@ -1,11 +1,15 @@
 /* slop-chop for Obsidian. Chops AI slop from a note or a selection with the same rules
    engine as slop-chop.com, shipped inside main.js as gzipped WebAssembly and run in the
    app. No filesystem access, no network: your text never leaves the vault. This file is
-   the plugin source; `make obsidian` prepends the Go runtime and the engine payload and
-   minifies the result into obsidian/dist/main.js, the file releases ship. */
+   the plugin's entry; `make obsidian` generates engine/, the Go runtime and the engine
+   payload as modules, and bundles it all into obsidian/dist/main.js, the file releases
+   ship. */
 "use strict";
 
 const { Plugin, PluginSettingTab, Setting, Notice, MarkdownView } = require("obsidian");
+const { Engine } = require("./src/engine");
+const runtime = require("./engine/runtime");
+const packed = require("./engine/payload");
 
 // DEFAULT_SETTINGS is the plugin's saved state before the user changes anything.
 const DEFAULT_SETTINGS = {
@@ -49,16 +53,20 @@ function replaceAll(editor, output) {
 
 // SlopChopPlugin wires the engine to Obsidian commands and a settings tab.
 class SlopChopPlugin extends Plugin {
-  // onload boots the engine and registers the ribbon, commands, and settings.
+  // onload registers the ribbon, commands, and settings. The engine starts once the workspace
+  // is up, so it never slows the app's own startup.
   async onload() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
-    this.engineReady = false;
-    this.bootPromise = null;
-    try {
-      await this.bootEngine();
-    } catch (err) {
-      new Notice("slop-chop: engine failed to load: " + (err && err.message ? err.message : err));
-    }
+    this.engine = new Engine({
+      runtime,
+      packed,
+      onFallback: () =>
+        new Notice("slop-chop could not start in the background, so chopping a long note may pause the app."),
+    });
+    this.app.workspace.onLayoutReady(() => {
+      // A failed start is tried again by the next chop, which reports what went wrong.
+      this.engine.start().catch(() => {});
+    });
 
     this.addRibbonIcon("scissors", "Chop the slop", () => this.chopActiveFile());
     this.addCommand({ id: "chop-note", name: "Chop note", callback: () => this.chopActiveFile() });
@@ -70,41 +78,9 @@ class SlopChopPlugin extends Plugin {
     this.addSettingTab(new SlopChopSettingTab(this.app, this));
   }
 
-  // bootEngine instantiates the wasm engine once and caches the default profile. Concurrent
-  // callers share a single in-flight boot, so a chop fired before onload finished booting
-  // cannot start a second Go runtime. A failed boot clears the guard so a later call retries.
-  bootEngine() {
-    if (this.engineReady) return Promise.resolve();
-    if (!this.bootPromise) {
-      this.bootPromise = this.instantiateEngine().then(
-        () => {
-          this.engineReady = true;
-          this.bootPromise = null;
-        },
-        (err) => {
-          this.bootPromise = null;
-          throw err;
-        },
-      );
-    }
-    return this.bootPromise;
-  }
-
-  // instantiateEngine starts the wasm engine and caches the default profile. The build
-  // inlines the engine ahead of this file as base64 over gzip, so the plugin decodes it
-  // from memory and never touches the filesystem. DecompressionStream is native to the
-  // app's Chromium runtime.
-  async instantiateEngine() {
-    const packed = globalThis.SLOP_WASM_B64_GZ;
-    if (!packed) throw new Error("engine payload missing; build with make obsidian");
-    const compressed = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
-    const gunzip = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
-    const bytes = new Uint8Array(await new Response(gunzip).arrayBuffer());
-    const go = new globalThis.Go();
-    const result = await WebAssembly.instantiate(bytes, go.importObject);
-    go.run(result.instance);
-    await new Promise((r) => setTimeout(r, 0));
-    this.defaults = JSON.parse(globalThis.slopDefaults());
+  // onunload stops the engine and its worker.
+  onunload() {
+    this.engine.close();
   }
 
   // presets returns the active preset list.
@@ -122,30 +98,20 @@ class SlopChopPlugin extends Plugin {
     };
   }
 
+  // engineSettings returns the saved choices in the shape the engine takes.
+  engineSettings() {
+    return { presets: this.presets(), dialect: "", voice: this.voice() };
+  }
+
   // chop runs the engine over text and returns the cleaned output with before and after
-  // scores, or an error. A boot that failed at load time is retried here, so a transient
-  // failure does not brick the plugin until restart.
+  // scores, or an error.
   async chop(text) {
-    if (!this.engineReady) {
-      try {
-        await this.bootEngine();
-      } catch (err) {
-        return { error: "engine not loaded: " + ((err && err.message) || err) };
-      }
+    try {
+      const res = await this.engine.check(text, this.engineSettings(), { fix: true });
+      return { output: res.output, before: res.score.value, after: res.after.score.value };
+    } catch (err) {
+      return { error: (err && err.message) || String(err) };
     }
-    const req = JSON.stringify({
-      text,
-      profile: this.defaults,
-      presets: this.presets(),
-      voice: this.voice(),
-    });
-    const res = JSON.parse(globalThis.slopChop(req));
-    if (res.error) return { error: res.error };
-    return {
-      output: res.output,
-      before: res.score ? res.score.value : null,
-      after: res.scoreAfter ? res.scoreAfter.value : null,
-    };
   }
 
   // chopActiveFile chops the whole active note in place.

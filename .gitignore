@@ -60,8 +60,9 @@ go.work
 go.work.sum
 vendor/
 
-# Built self-contained Obsidian plugin, produced by make obsidian
+# Built self-contained Obsidian plugin and its staged engine, produced by make obsidian
 /obsidian/dist/
+/obsidian/engine/
 
 # Packaged VS Code extension, produced by vsce package
 /vscode/*.vsix

@@ -85,8 +85,13 @@ jobs:
           make vscode
           # An empty variable in a recipe still runs, so the bundle can build from the
           # wrong bytes. Check the payload landed rather than trusting the exit code.
-          test -s obsidian/dist/main.js
-          grep -q "SLOP_WASM_B64_GZ" obsidian/dist/main.js
+          test "$(wc -c < obsidian/dist/main.js)" -gt 1000000
+          # The plugin repository refuses these at release time, so catch them here first.
+          test "$(wc -c < obsidian/dist/main.js)" -lt 4500000
+          if sed 's/require("obsidian")//g' obsidian/dist/main.js | grep -qE 'require\(|eval\('; then
+            echo "::error::The Obsidian bundle requires a module beyond obsidian, or holds eval."
+            exit 1
+          fi
           test -s npm/engine/slop-chop.wasm
           test -s vscode/engine/slop-chop.wasm
           # The MCP bundles are the artifact the registry points at, and nothing outside
@@ -95,6 +100,10 @@ jobs:
           make mcpb
           test "$(ls dist/*.mcpb | wc -l)" -eq 6
           unzip -p dist/slop-chop-mcp_*_linux_amd64.mcpb manifest.json | grep -q '"type": "binary"'
+      # These run the built bundle with its engine in a real thread, so they cover the worker,
+      # the positions an editor marks, and the queue that drops stale answers.
+      - name: The Obsidian plugin must pass its tests
+        run: node --test obsidian/test/engine.test.js obsidian/test/bundle.test.js
       # The extension runs the wasm engine in place of the binary, so on the same input the
       # two must report the same findings at the same offsets and chop to the same text.
       - name: The VS Code extension's bundled engine must match the binary

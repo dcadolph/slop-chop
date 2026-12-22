@@ -61,15 +61,16 @@ ESBUILD := esbuild@0.25.5
 
 ## obsidian: build the self-contained Obsidian plugin into obsidian/dist. The engine is
 ## gzipped and inlined as base64, since the community installer only downloads main.js
-## and Obsidian Sync caps a plugin file at 5 MB, and the JS glue is minified. The plugin
-## decodes the payload in memory, so the shipped bundle needs no filesystem access.
+## and Obsidian Sync caps a plugin file at 5 MB. The Go glue becomes a function, so the
+## plugin can run it inside a worker, and the bundle needs no filesystem access.
 obsidian: wasm
-	mkdir -p obsidian/dist
+	mkdir -p obsidian/dist obsidian/engine
 	cp obsidian/manifest.json obsidian/versions.json obsidian/dist/
-	printf '/* wasm_exec.js: Copyright 2018 The Go Authors, BSD-style license, https://go.dev/LICENSE */\n' > obsidian/dist/main.js
-	npx -y $(ESBUILD) docs/assets/wasm_exec.js --minify >> obsidian/dist/main.js
-	printf 'globalThis.SLOP_WASM_B64_GZ=%s;\n' "\"$$(gzip -9 -n -c docs/assets/slop-chop.wasm | base64 | tr -d '\n')\"" >> obsidian/dist/main.js
-	npx -y $(ESBUILD) obsidian/main.js --minify >> obsidian/dist/main.js
+	{ printf 'module.exports = function () {\n'; cat docs/assets/wasm_exec.js; printf '};\n'; } > obsidian/engine/runtime.js
+	printf 'module.exports = "%s";\n' "$$(gzip -9 -n -c docs/assets/slop-chop.wasm | base64 | tr -d '\n')" > obsidian/engine/payload.js
+	npx -y $(ESBUILD) obsidian/main.js --bundle --minify --format=cjs --platform=browser --target=es2022 \
+		--external:obsidian --log-level=warning --outfile=obsidian/dist/main.js \
+		--banner:js='/* Includes wasm_exec.js: Copyright 2018 The Go Authors, BSD-style license, https://go.dev/LICENSE */'
 
 ## npm-package: build the wasm engine and stage it into the npm package
 npm-package: wasm

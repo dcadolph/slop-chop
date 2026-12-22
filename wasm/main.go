@@ -88,6 +88,7 @@ func main() {
 	js.Global().Set("slopJudgePrompt", js.FuncOf(judgePrompt))
 	js.Global().Set("slopVersion", js.FuncOf(engineVersion))
 	js.Global().Set("slopEditor", js.FuncOf(editor))
+	js.Global().Set("slopCheck", js.FuncOf(check))
 	select {}
 }
 
@@ -122,33 +123,156 @@ func chop(_ js.Value, args []js.Value) any {
 	})
 }
 
-// lastProfile and lastSanitizer hold the most recent profile, as JSON, and the engine compiled
-// from it. An editor sends the same profile on every keystroke, and compiling it costs more
-// than checking a short text. Calls from JavaScript arrive one at a time, so nothing guards
-// them.
-//
-//nolint:gochecknoglobals // A one-entry cache for the life of the page.
-var (
-	lastProfile   string
-	lastSanitizer *sanitize.Sanitizer
-)
+// maxEngines is how many compiled engines are kept. An editor needs one for its settings and
+// perhaps another for a note that names its own preset, so a few cover every open note.
+const maxEngines = 4
 
-// sanitizerFor returns the engine for a profile, reusing the last one when the profile has not
-// changed.
-func sanitizerFor(p sanitize.Profile) (*sanitize.Sanitizer, error) {
-	key, err := json.Marshal(p)
+// engines holds the compiled engines by the settings they were built from. An editor sends the
+// same settings on every check, and compiling them costs more than checking a short text. Calls
+// from JavaScript arrive one at a time, so nothing guards the map.
+//
+//nolint:gochecknoglobals // A small cache for the life of the page.
+var engines = make(map[string]*sanitize.Sanitizer, maxEngines)
+
+// engineFor returns the engine kept under key, or compiles the profile that build returns and
+// keeps it. A full cache is emptied first, since settings that changed do not come back.
+func engineFor(key string, build func() (sanitize.Profile, error)) (*sanitize.Sanitizer, error) {
+	if s, ok := engines[key]; ok {
+		return s, nil
+	}
+	p, err := build()
 	if err != nil {
 		return nil, err
-	}
-	if lastSanitizer != nil && string(key) == lastProfile {
-		return lastSanitizer, nil
 	}
 	s, err := sanitize.New(p)
 	if err != nil {
 		return nil, err
 	}
-	lastProfile, lastSanitizer = string(key), s
+	if len(engines) >= maxEngines {
+		clear(engines)
+	}
+	engines[key] = s
 	return s, nil
+}
+
+// sanitizerFor returns the engine for a profile, reusing one already compiled from it.
+func sanitizerFor(p sanitize.Profile) (*sanitize.Sanitizer, error) {
+	key, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	return engineFor("profile:"+string(key), func() (sanitize.Profile, error) { return p, nil })
+}
+
+// checkSettings is what a slopCheck caller chooses. It names the choices rather than carrying a
+// whole profile, so a request stays small and the engine resolves the layers.
+type checkSettings struct {
+	// Presets names built-in presets, as the --preset flag does.
+	Presets []string `json:"presets"`
+	// Dialect picks a spelling variant. Empty leaves spelling alone.
+	Dialect string `json:"dialect"`
+	// Voice is the personal layer.
+	Voice sanitize.Voice `json:"voice"`
+}
+
+// engine returns the compiled engine for the settings.
+func (c checkSettings) engine() (*sanitize.Sanitizer, error) {
+	key, err := json.Marshal(c)
+	if err != nil {
+		return nil, err
+	}
+	layers := sanitize.Layers{Dialect: c.Dialect, Presets: c.Presets, Voice: c.Voice}
+	return engineFor("settings:"+string(key), layers.Profile)
+}
+
+// checkRequest is the payload slopCheck accepts.
+type checkRequest struct {
+	// Text is the note to check.
+	Text string `json:"text"`
+	// Settings are the caller's choices.
+	Settings checkSettings `json:"settings"`
+	// Fix asks for the chopped text and what is left in it as well.
+	Fix bool `json:"fix"`
+}
+
+// checkFinding is one finding with what an editor needs to mark and explain it.
+type checkFinding struct {
+	sanitize.Finding
+	sanitize.UTF16Span
+	// Weight is what the rule adds to the score. Zero is cleanup rather than a tell.
+	Weight float64 `json:"weight"`
+	// Reason says in plain words why the rule fired.
+	Reason string `json:"reason"`
+}
+
+// checkSide is the reading of one text: its findings and its score.
+type checkSide struct {
+	// Findings lists every rule match in text order.
+	Findings []checkFinding `json:"findings"`
+	// Score rates the text from 0 to 100, with its word count.
+	Score sanitize.Score `json:"score"`
+	// Band is the published range the score falls in.
+	Band sanitize.Band `json:"band"`
+}
+
+// checkResult is what slopCheck returns, encoded as JSON.
+type checkResult struct {
+	checkSide
+	// Output is the chopped text when Fix was asked for.
+	Output *string `json:"output,omitempty"`
+	// After is the reading of Output when Fix was asked for.
+	After *checkSide `json:"after,omitempty"`
+}
+
+// readSide builds the reading of text from its findings and its score.
+func readSide(s *sanitize.Sanitizer, text string, found []sanitize.Finding, score sanitize.Score) (checkSide, error) {
+	spans, err := sanitize.UTF16Spans(text, found)
+	if err != nil {
+		return checkSide{}, err
+	}
+	findings := make([]checkFinding, len(found))
+	for i, f := range found {
+		findings[i] = checkFinding{
+			Finding: f, UTF16Span: spans[i], Weight: s.Weight(f.Rule), Reason: sanitize.Reason(f.Rule),
+		}
+	}
+	return checkSide{Findings: findings, Score: score, Band: score.Band()}, nil
+}
+
+// check reads a note for an editor that marks it as it is written. It takes one JSON string
+// argument shaped like checkRequest and returns a JSON string shaped like checkResult, or
+// {"error": "..."} when the request or the settings do not hold up. The findings and the score
+// come from one pass.
+func check(_ js.Value, args []js.Value) any {
+	if len(args) != 1 {
+		return errJSON(errors.Join(ErrRequest, errors.New("slopCheck takes one JSON argument")))
+	}
+	var req checkRequest
+	if err := json.Unmarshal([]byte(args[0].String()), &req); err != nil {
+		return errJSON(errors.Join(ErrRequest, err))
+	}
+	s, err := req.Settings.engine()
+	if err != nil {
+		return errJSON(err)
+	}
+	if !req.Fix {
+		findings, score := s.Read(req.Text)
+		side, err := readSide(s, req.Text, findings, score)
+		if err != nil {
+			return errJSON(err)
+		}
+		return marshal(checkResult{checkSide: side})
+	}
+	r := s.Review(req.Text)
+	before, err := readSide(s, req.Text, r.Findings, r.Score)
+	if err != nil {
+		return errJSON(err)
+	}
+	after, err := readSide(s, r.Output, r.Remaining, r.ScoreAfter)
+	if err != nil {
+		return errJSON(err)
+	}
+	return marshal(checkResult{checkSide: before, Output: &r.Output, After: &after})
 }
 
 // scoreResult is what slopScore returns, encoded as JSON.

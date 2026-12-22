@@ -11,10 +11,11 @@ From the repo root:
 make obsidian
 ```
 
-This builds the wasm engine, gzips it, inlines it as base64 ahead of the plugin source, and
-minifies the result into `obsidian/dist/`: a self-contained `main.js` plus `manifest.json`
-and `versions.json`. The plugin decodes the engine in memory, so it never reads the
-filesystem. Releases are built and attested by the release workflow in
+This builds the wasm engine, gzips it, and bundles it with the plugin source into
+`obsidian/dist/`: a self-contained `main.js` plus `manifest.json` and `versions.json`. The
+plugin decodes the engine in memory and runs it in a Web Worker, so it never reads the
+filesystem and a long note never blocks typing. Test the built plugin with
+`node --test obsidian/test/engine.test.js obsidian/test/bundle.test.js`. Releases are built and attested by the release workflow in
 [dcadolph/slop-chop-obsidian](https://github.com/dcadolph/slop-chop-obsidian).
 
 ## Install
