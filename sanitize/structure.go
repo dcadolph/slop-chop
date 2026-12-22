@@ -63,7 +63,7 @@ func structuralRanges(text string) [][2]int {
 			ranges = append(ranges, [2]int{loc[0], loc[1]})
 		}
 	}
-	return ranges
+	return append(ranges, noteRanges(text)...)
 }
 
 // frontMatterRange returns the range of a leading YAML or TOML front-matter block, or nil
