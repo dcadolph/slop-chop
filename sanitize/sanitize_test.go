@@ -89,6 +89,10 @@ func TestFix(t *testing.T) {
 		In: "See 2.; the rest wins.", WantResult: "See 2. The rest wins.",
 	}, { // Test 34: A phrase before a blank-set indented block leaves the block alone.
 		In: "text in summary,\n\n    robust code\n\nmore", WantResult: "text \n\n    robust code\n\nmore",
+	}, { // Test 35: A spaced dash in a table cell leaves one space, since cell runs are kept.
+		In: "| a — b | c—d |", WantResult: "| a, b | c, d |",
+	}, { // Test 36: A dash that ends a table cell keeps the cell's own space.
+		In: "| a — | b |", WantResult: "| a, | b |",
 	}}
 
 	s := mustSanitizer(t)

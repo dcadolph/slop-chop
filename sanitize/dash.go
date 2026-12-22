@@ -30,13 +30,18 @@ var dashConjunctions = map[string]bool{
 }
 
 // emDashSwap returns the replacement for one em-dash, dropping it to a space when it is
-// half of a conjunction-led pair and using def everywhere else.
+// half of a conjunction-led pair and using def everywhere else. Spacing cleanup leaves a table
+// row alone, so there a replacement never adds a space beside one the text already has.
 func emDashSwap(def string) func(text string, loc []int) string {
 	return func(text string, loc []int) string {
+		repl := def
 		if conjunctionDashPair(text, loc[0]) {
-			return " "
+			repl = " "
 		}
-		return def
+		if loc[1] < len(text) && text[loc[1]] == ' ' && inTableRow(text, loc[0]) {
+			return strings.TrimRight(repl, " ")
+		}
+		return repl
 	}
 }
 
