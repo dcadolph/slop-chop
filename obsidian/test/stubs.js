@@ -3,6 +3,8 @@
 "use strict";
 
 const Module = require("node:module");
+const { StateField } = require("@codemirror/state");
+const { JSDOM } = require("jsdom");
 const { resolveObjectURL } = require("node:buffer");
 const threads = require("node:worker_threads");
 
@@ -10,68 +12,55 @@ const threads = require("node:worker_threads");
 const notices = [];
 const shown = [];
 
-// Element is a page element with what the plugin uses of one, Obsidian's helpers included.
-class Element {
-  constructor(tag = "div") {
-    Object.assign(this, { tag, children: [], className: "", attrs: {}, listeners: {}, disabled: false, value: "" });
-    this.own = "";
-  }
-  get textContent() {
-    return this.own + this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
-  }
-  set textContent(text) {
-    this.children = [];
-    this.own = text;
-  }
+// The page is jsdom's, with the helpers Obsidian adds to every element.
+const { window } = new JSDOM("<!doctype html><body></body>", { pretendToBeVisual: true });
+for (const name of ["Window", "document", "MutationObserver", "HTMLElement", "Node"]) globalThis[name] = window[name];
+globalThis.window = window;
+globalThis.requestAnimationFrame = window.requestAnimationFrame;
+globalThis.cancelAnimationFrame = window.cancelAnimationFrame;
+globalThis.getComputedStyle = window.getComputedStyle;
+// jsdom lays nothing out, so every place measures as nothing.
+window.Range.prototype.getClientRects = () => [];
+window.Range.prototype.getBoundingClientRect = () => new window.DOMRect();
+
+const listen = window.EventTarget.prototype.addEventListener;
+const clicks = new WeakMap();
+Object.assign(window.Node.prototype, {
   setText(text) {
     this.textContent = text;
-  }
-  append(...items) {
-    for (const item of items) {
-      this.children.push(item);
-      if (item instanceof Element) item.parent = this;
-    }
-  }
-  remove() {
-    this.parent.children = this.parent.children.filter((c) => c !== this);
-  }
+  },
   empty() {
-    this.textContent = "";
-  }
+    this.replaceChildren();
+  },
   addClass(name) {
-    this.className += " " + name;
-  }
-  setAttribute(name, value) {
-    this.attrs[name] = value;
-  }
-  addEventListener(name, fn) {
-    this.listeners[name] = fn;
-  }
-  click() {
-    return this.listeners.click();
-  }
+    this.classList.add(name);
+  },
   createEl(tag, { text = "", cls = "", attr = {} } = {}) {
-    const el = new Element(tag);
-    Object.assign(el, { own: text, className: cls, attrs: attr });
+    const el = document.createElement(tag);
+    el.textContent = text;
+    el.className = cls;
+    for (const [name, value] of Object.entries(attr)) el.setAttribute(name, value);
     this.append(el);
     return el;
-  }
+  },
   createDiv(options) {
     return this.createEl("div", options);
-  }
+  },
   createSpan(options) {
     return this.createEl("span", options);
-  }
+  },
   // all returns every element below this one with the tag.
   all(tag) {
-    const below = this.children.filter((c) => c instanceof Element);
-    return below.flatMap((c) => [...(c.tag === tag ? [c] : []), ...c.all(tag)]);
-  }
-}
-
-globalThis.document = {
-  createElement: (tag) => new Element(tag),
-  createDocumentFragment: () => new Element("fragment"),
+    return [...this.querySelectorAll(tag)];
+  },
+  addEventListener(name, fn, options) {
+    if (name === "click") clicks.set(this, fn);
+    listen.call(this, name, fn, options);
+  },
+});
+// A click resolves once its listener has finished.
+window.HTMLElement.prototype.click = async function () {
+  await clicks.get(this)?.({});
 };
 
 // Control stands in for the dropdown and the text area of a setting.
@@ -79,7 +68,7 @@ class Control {
   constructor() {
     this.options = {};
     this.selectEl = { empty: () => (this.options = {}) };
-    this.inputEl = new Element("textarea");
+    this.inputEl = document.createElement("textarea");
   }
   addOption(value, label) {
     this.options[value] = label;
@@ -118,6 +107,10 @@ class Setting {
     return this;
   }
   addDropdown(fn) {
+    fn((this.control = new Control()));
+    return this;
+  }
+  addToggle(fn) {
     fn((this.control = new Control()));
     return this;
   }
@@ -195,8 +188,17 @@ function newApp() {
       getActiveViewOfType: () => app.front || null,
       getLeavesOfType: () => app.views.map((view) => ({ view })),
       on: (name, fn) => (handlers[name] = fn),
+      updateOptions: () => {},
     },
+    trigger: (name, ...args) => handlers[name](...args),
+    metadataCache: {
+      getFileCache: (file) => app.caches[file.path] || null,
+      getFirstLinkpathDest: (path) => ({ path: path + ".md" }),
+    },
+    caches: {},
     vault: {
+      on: (name, fn) => (handlers[name] = fn),
+      getMarkdownFiles: () => Object.keys(app.files).map((path) => ({ path })),
       read: async (file) => app.files[file.path],
       process: async (file, fn) => (app.files[file.path] = fn(app.files[file.path])),
     },
@@ -226,17 +228,20 @@ const obsidian = {
       this.commands.push(command);
     }
     registerEvent() {}
+    registerEditorExtension(extension) {
+      this.extension = extension;
+    }
   },
   PluginSettingTab: class {
     constructor(app) {
       this.app = app;
-      this.containerEl = new Element();
+      this.containerEl = document.createElement("div");
     }
   },
   Modal: class {
     constructor(app) {
       this.app = app;
-      this.contentEl = new Element();
+      this.contentEl = document.createElement("div");
     }
     setTitle() {}
     open() {
@@ -248,14 +253,16 @@ const obsidian = {
   Notice: class {
     constructor(body) {
       this.body = body;
-      this.buttons = body instanceof Element ? body.all("button") : [];
-      this.message = body instanceof Element ? body.children[0] : body;
+      this.buttons = body instanceof window.Node ? body.all("button") : [];
+      this.message = body instanceof window.Node ? body.firstChild.textContent : body;
       notices.push(this.message);
       shown.push(this);
     }
     hide() {}
   },
   MarkdownView,
+  editorInfoField: StateField.define({ create: () => null, update: (info) => info }),
+  getLinkpath: (link) => link.split("#", 1)[0],
 };
 
 const load = Module._load;

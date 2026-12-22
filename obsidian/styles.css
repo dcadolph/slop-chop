@@ -62,3 +62,97 @@
 .slop-chop-change.is-put-back .slop-chop-change-text {
   opacity: 0.6;
 }
+
+/* Marks. The style of the line tells the two kinds apart, so it works without color. */
+
+.slop-chop-mark {
+  text-decoration-color: var(--color-orange);
+  text-decoration-line: underline;
+  text-decoration-skip-ink: none;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.slop-chop-mark.can-fix {
+  text-decoration-style: solid;
+}
+
+.slop-chop-mark.needs-you {
+  text-decoration-style: dotted;
+}
+
+.slop-chop-tint {
+  background-color: rgba(var(--color-orange-rgb), 0.15);
+  border-radius: 2px;
+}
+
+/* The popover. */
+
+.cm-tooltip.slop-chop-popover {
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-s);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  margin-top: 4px;
+  max-width: min(340px, 90vw);
+  padding: var(--size-4-3);
+  z-index: var(--layer-popover);
+}
+
+.slop-chop-tell + .slop-chop-tell {
+  border-top: 1px solid var(--background-modifier-border);
+  margin-top: var(--size-4-3);
+  padding-top: var(--size-4-3);
+}
+
+.slop-chop-swap {
+  font-size: var(--font-ui-medium);
+  overflow-wrap: anywhere;
+}
+
+.slop-chop-was {
+  color: var(--text-muted);
+}
+
+.slop-chop-popover p {
+  color: var(--text-muted);
+  margin: var(--size-4-1) 0 0;
+}
+
+.slop-chop-popover p.slop-chop-linked {
+  color: var(--text-normal);
+}
+
+.slop-chop-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-3);
+}
+
+.slop-chop-buttons button {
+  height: auto;
+  min-height: var(--input-height);
+  white-space: normal;
+}
+
+@media (hover: none) {
+  .slop-chop-buttons button {
+    min-height: 44px;
+  }
+}
+
+.slop-chop-sample .cm-editor {
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: var(--size-4-2);
+}
+
+.slop-chop-sample .cm-editor.cm-focused {
+  outline: 2px solid var(--background-modifier-border-focus);
+}

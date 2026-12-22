@@ -91,7 +91,11 @@ const parallelCheckBytes = 1 << 16
 func (s *Sanitizer) Check(text string) []Finding {
 	unwrapped := unwrapProse(text)
 	grams := newGramIndex(text, unwrapped)
-	protected := s.protectedRanges(text, grams)
+	return s.check(text, unwrapped, grams, s.protectedRanges(text, grams))
+}
+
+// check is Check over a text whose unwrapped copy, gram index, and protected ranges are known.
+func (s *Sanitizer) check(text, unwrapped string, grams *gramIndex, protected [][2]int) []Finding {
 	ranges := func() [][2]int { return protected }
 	perRule := make([][]Finding, len(s.rules))
 	scan := func(ri int) {

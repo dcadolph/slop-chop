@@ -1,0 +1,14 @@
+{
+  "name": "slop-chop-obsidian",
+  "private": true,
+  "description": "Test dependencies of the Obsidian plugin. The app supplies the CodeMirror modules at run time.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.13",
+    "jsdom": "^27.0.0"
+  }
+}

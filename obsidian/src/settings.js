@@ -8,6 +8,8 @@ const DEFAULT_SETTINGS = {
   voiceKeep: "",
   voicePrefer: "",
   voiceAvoid: "",
+  underline: true,
+  ignored: {},
 };
 
 // parseWords reads one word or phrase per line. A line meant for the Prefer list is a problem

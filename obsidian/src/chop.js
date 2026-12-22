@@ -150,4 +150,4 @@ function summary({ fixed, changed, left, before, after }) {
   return parts.join(" ");
 }
 
-module.exports = { Chop, applyChanges, canFix, isTell, needYou, summary, within };
+module.exports = { Chop, applyChanges, canFix, isTell, needYou, summary, touches, within };

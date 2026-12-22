@@ -194,6 +194,9 @@ type checkRequest struct {
 	Settings checkSettings `json:"settings"`
 	// Fix asks for the chopped text and what is left in it as well.
 	Fix bool `json:"fix"`
+	// Range reads one part of the text by itself, with the rest as context. The answer then has
+	// findings and no score, since a score rates a whole text.
+	Range *sanitize.UTF16Span `json:"range"`
 }
 
 // checkFinding is one finding with what an editor needs to mark and explain it.
@@ -206,6 +209,18 @@ type checkFinding struct {
 	Reason string `json:"reason"`
 	// Heading reports that the finding sits in a heading, which a chop leaves alone.
 	Heading bool `json:"heading"`
+	// Patch is the change that fixes this finding alone. It is nil for a rule that only flags.
+	Patch *checkPatch `json:"patch,omitempty"`
+}
+
+// checkPatch is a change to one stretch of a text, placed for an editor.
+type checkPatch struct {
+	// Start is the UTF-16 index where the stretch starts.
+	Start int `json:"start"`
+	// Was is the text of the stretch, so an editor can tell whether it still stands.
+	Was string `json:"was"`
+	// Text is what goes in its place.
+	Text string `json:"text"`
 }
 
 // checkSide is the reading of one text: its findings and its score.
@@ -242,6 +257,11 @@ func readSide(s *sanitize.Sanitizer, text string, found []sanitize.Finding, scor
 			Finding: f, UTF16Span: spans[i], Weight: s.Weight(f.Rule), Reason: sanitize.Reason(f.Rule),
 			Heading: headings[i],
 		}
+		if p, ok := s.PatchFor(text, f); ok {
+			// A patch starts at its match or a word before it, so the walk back is short.
+			start := spans[i].Start - sanitize.UTF16Len(text[p.Offset:f.Offset])
+			findings[i].Patch = &checkPatch{Start: start, Was: p.Was, Text: p.Text}
+		}
 	}
 	return checkSide{Findings: findings, Score: score, Band: score.Band()}, nil
 }
@@ -261,6 +281,17 @@ func check(_ js.Value, args []js.Value) any {
 	s, err := req.Settings.engine()
 	if err != nil {
 		return errJSON(err)
+	}
+	if req.Range != nil {
+		from, to := sanitize.ByteOffset(req.Text, req.Range.Start), sanitize.ByteOffset(req.Text, req.Range.End)
+		if from > to {
+			return errJSON(errors.Join(ErrRequest, errors.New("range ends before it starts")))
+		}
+		side, err := readSide(s, req.Text, s.CheckRange(req.Text, from, to), sanitize.Score{})
+		if err != nil {
+			return errJSON(err)
+		}
+		return marshal(checkResult{checkSide: side})
 	}
 	if !req.Fix {
 		findings, score := s.Read(req.Text)

@@ -2,6 +2,7 @@
 "use strict";
 
 const { PluginSettingTab, Setting } = require("obsidian");
+const { addSample } = require("./sample");
 const { parsePairs, parseWords } = require("./settings");
 
 // sentence returns text with a capital first letter.
@@ -20,8 +21,13 @@ class SlopChopSettingTab extends PluginSettingTab {
   // in once it answers.
   display() {
     const { containerEl } = this;
+    this.hide();
     containerEl.empty();
     const { settings } = this.plugin;
+
+    new Setting(containerEl).setName("Try it").setDesc("Hover over an underline to see why it is there.");
+    const box = containerEl.createDiv({ cls: "slop-chop-sample" });
+    this.removeSample = addSample(box, this.plugin.marker.sampleExtension());
 
     const presetNote = "How hard a chop cuts.";
     const preset = new Setting(containerEl).setName("Preset").setDesc(presetNote);
@@ -32,6 +38,16 @@ class SlopChopSettingTab extends PluginSettingTab {
       "dialect",
       settings.dialect ? [[settings.dialect, sentence(settings.dialect)]] : [["", "Leave as is"]],
     );
+
+    new Setting(containerEl)
+      .setName("Underline as I write")
+      .setDesc("Marks stock phrasing in the editor. A solid line can be fixed, and a dotted one needs you.")
+      .addToggle((toggle) =>
+        toggle.setValue(settings.underline).onChange(async (on) => {
+          settings.underline = on;
+          await this.plugin.saveSettings();
+        }),
+      );
 
     new Setting(containerEl).setName("Voice").setHeading();
     this.addList("Always keep", "Words and phrases to leave alone, one per line.", "voiceKeep", "robust regression", parseWords);
@@ -68,6 +84,12 @@ class SlopChopSettingTab extends PluginSettingTab {
       },
       (err) => preset.setDesc("The engine did not start: " + ((err && err.message) || err)),
     );
+  }
+
+  // hide takes down the sample when the page closes.
+  hide() {
+    if (this.removeSample) this.removeSample();
+    this.removeSample = null;
   }
 
   // addMenu adds a dropdown bound to a setting and returns a function that replaces its options.

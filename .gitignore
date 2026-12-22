@@ -60,6 +60,9 @@ go.work
 go.work.sum
 vendor/
 
+# Test dependencies of the Obsidian plugin
+/obsidian/node_modules/
+
 # Built self-contained Obsidian plugin and its staged engine, produced by make obsidian
 /obsidian/dist/
 /obsidian/engine/

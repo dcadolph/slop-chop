@@ -2,7 +2,7 @@
 "use strict";
 
 const { Notice } = require("obsidian");
-const { Chop, isTell, needYou, summary, within } = require("./chop");
+const { Chop, isTell, needYou, summary, touches, within } = require("./chop");
 const { ChangesModal } = require("./changes-modal");
 const { Note } = require("./note");
 
@@ -19,12 +19,13 @@ function inside(findings, ranges) {
 
 // Chopper runs chops for the plugin.
 class Chopper {
-  // constructor takes the app, the engine client, and a function that returns the engine
-  // settings in force.
-  constructor(app, engine, settings) {
+  // constructor takes the app, the engine client, a function that returns the engine settings in
+  // force, and the ignored tells.
+  constructor(app, engine, settings, ignores) {
     this.app = app;
     this.engine = engine;
     this.settings = settings;
+    this.ignores = ignores;
     this.running = false;
     this.offers = new Set();
   }
@@ -52,23 +53,27 @@ class Chopper {
     const text = await note.read();
     const settings = this.settings();
     const found = await this.engine.check(text, settings, { fix: true });
-    const edits = ranges ? (found.edits || []).filter((e) => within(ranges, e)) : found.edits || [];
+    const path = note.file && note.file.path;
+    const { shown, ignored } = this.ignores.split(path, text, found.findings);
+    const all = found.edits || [];
+    const edits = all.filter((e) => (!ranges || within(ranges, e)) && !ignored.some((f) => touches(e, f)));
     if (edits.length === 0) {
-      const scope = ranges ? inside(found.findings, ranges) : found.findings;
+      const scope = ranges ? inside(shown, ranges) : shown;
       const left = needYou(scope.filter(isTell).length);
       new Notice(left ? `Nothing to fix by itself. ${left}` : "Nothing to chop.");
       return;
     }
     const chop = new Chop(text, edits);
     // A partial chop leaves a text the engine has not read yet.
-    const after = edits.length === found.edits.length ? found.after : await this.engine.check(chop.text(), settings);
+    const after = edits.length === all.length ? found.after : await this.engine.check(chop.text(), settings);
     if (!(await note.apply(text, chop.changes()))) {
       new Notice("The note changed during the chop, so nothing was applied. Try again.");
       return;
     }
-    const remaining = ranges ? inside(after.findings, ranges.map((r) => chop.after(r))) : after.findings;
+    const left = this.ignores.split(path, chop.text(), after.findings).shown;
+    const remaining = ranges ? inside(left, ranges.map((r) => chop.after(r))) : left;
     this.offer(note, chop, summary({
-      fixed: chop.fixed(found.findings),
+      fixed: chop.fixed(shown),
       changed: edits.length,
       left: remaining.filter(isTell).length,
       before: found.score.value,
@@ -99,7 +104,7 @@ class Chopper {
     new Notice(body, NOTICE_MS);
     const offer = { note, chop, withdraw: () => undo.remove() };
     this.offers.add(offer);
-    setTimeout(() => this.offers.delete(offer), NOTICE_MS * 2);
+    offer.timer = setTimeout(() => this.offers.delete(offer), NOTICE_MS * 2);
   }
 
   // putBack takes edits out of the note again, all of them when no index is given, and reports
@@ -122,6 +127,12 @@ class Chopper {
       offer.withdraw();
       this.offers.delete(offer);
     }
+  }
+
+  // close forgets every chop, for a plugin that is shutting down.
+  close() {
+    for (const offer of this.offers) clearTimeout(offer.timer);
+    this.offers.clear();
   }
 
   // watching reports whether any notice could still undo a chop of file.

@@ -69,7 +69,7 @@ obsidian: wasm
 	{ printf 'module.exports = function () {\n'; cat docs/assets/wasm_exec.js; printf '};\n'; } > obsidian/engine/runtime.js
 	printf 'module.exports = "%s";\n' "$$(gzip -9 -n -c docs/assets/slop-chop.wasm | base64 | tr -d '\n')" > obsidian/engine/payload.js
 	npx -y $(ESBUILD) obsidian/main.js --bundle --minify --format=cjs --platform=browser --target=es2022 \
-		--external:obsidian --log-level=warning --outfile=obsidian/dist/main.js \
+		--external:obsidian --external:@codemirror/state --external:@codemirror/view --log-level=warning --outfile=obsidian/dist/main.js \
 		--banner:js='/* Includes wasm_exec.js: Copyright 2018 The Go Authors, BSD-style license, https://go.dev/LICENSE */'
 
 ## npm-package: build the wasm engine and stage it into the npm package

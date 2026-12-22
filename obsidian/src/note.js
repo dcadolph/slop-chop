@@ -92,4 +92,4 @@ class Note {
   }
 }
 
-module.exports = { Note };
+module.exports = { Note, USER_EVENT };

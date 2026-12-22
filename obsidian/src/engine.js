@@ -127,9 +127,10 @@ class Engine {
     });
   }
 
-  // check reads a note under the given settings. fix asks for the chopped text as well.
-  check(text, settings, { fix = false, ...options } = {}) {
-    return this.call("slopCheck", { text, settings, fix }, options);
+  // check reads a note under the given settings. fix asks for the chopped text as well, and range
+  // reads one part of the note only.
+  check(text, settings, { fix = false, range = null, ...options } = {}) {
+    return this.call("slopCheck", { text, settings, fix, range }, options);
   }
 
   // changed notes that a key has moved on to version. Waiting calls for an older version are

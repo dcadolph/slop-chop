@@ -15,7 +15,7 @@ This builds the wasm engine, gzips it, and bundles it with the plugin source int
 `obsidian/dist/`: a self-contained `main.js` plus `styles.css`, `manifest.json`, and `versions.json`. The
 plugin decodes the engine in memory and runs it in a Web Worker, so it never reads the
 filesystem and a long note never blocks typing. Test the built plugin with
-`node --test obsidian/test/*.test.js`. Releases are built and attested by the release workflow in
+`npm ci --prefix obsidian`, then `npm test --prefix obsidian`. Releases are built and attested by the release workflow in
 [dcadolph/slop-chop-obsidian](https://github.com/dcadolph/slop-chop-obsidian).
 
 ## Install
@@ -30,6 +30,9 @@ Then turn on slop-chop under Settings, Community plugins.
 
 ## Use
 
+- **Underlines.** Stock phrasing is underlined as you write. A solid line can be fixed for you, and
+  a dotted one needs you. Hover to see why, then **Fix** it, **Ignore** it there, or **Always keep**
+  the word. Commands do the same from the keyboard, and jump to the next or previous tell.
 - **Chop note.** The scissors ribbon icon, or the "slop-chop: Chop note" command, chops the
   whole note.
 - **Chop selection.** The "slop-chop: Chop selection" command chops the selected text and
@@ -46,5 +49,6 @@ to a heading by its text, so a reworded heading would break those links.
 
 - **Preset** sets how hard a chop cuts.
 - **Spelling** rewrites words to American or British spelling. It is off at first.
+- **Underline as I write** turns the marks on or off.
 - **Voice** holds the words to always keep, your own swaps, and your own words to flag, the same
   three lists as the [command line and web app](https://slop-chop.com/VOICE.html).

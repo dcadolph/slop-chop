@@ -286,7 +286,7 @@ test("a clean note, a note of flags, and no note each say so", async (t) => {
 test("settings saved by 0.55.1 load as they were and still apply", async (t) => {
   const saved = { preset: "plain", voiceKeep: "robust\n", voicePrefer: "utilize => employ\nvery", voiceAvoid: "synergy" };
   const plugin = await open(t, ThreadWorker, saved);
-  assert.deepStrictEqual(plugin.settings, { ...saved, dialect: "" });
+  assert.deepStrictEqual(plugin.settings, { ...saved, dialect: "", underline: true, ignored: {} });
   const { editor } = show(plugin, "We utilize a very robust synergy.\n");
   await command(plugin, "chop-note");
   assert.strictEqual(editor.text, "We employ a robust synergy.\n");

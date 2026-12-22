@@ -31,9 +31,21 @@ func UTF16Spans(text string, findings []Finding) ([]UTF16Span, error) {
 			return nil, fmt.Errorf("%w: match outside %d bytes of text", ErrLocate, len(text))
 		}
 		start := at.units(f.Offset)
-		spans[i] = UTF16Span{Start: start, End: start + utf16Len(f.Match)}
+		spans[i] = UTF16Span{Start: start, End: start + UTF16Len(f.Match)}
 	}
 	return spans, nil
+}
+
+// ByteOffset returns the byte offset of a UTF-16 index of text. An index past the end gives the
+// end, and one inside a character gives the start of that character.
+func ByteOffset(text string, units int) int {
+	for i, r := range text {
+		units -= UTF16Len(string(r))
+		if units < 0 {
+			return i
+		}
+	}
+	return len(text)
 }
 
 // utf16Counter converts byte offsets of a text to UTF-16 units in one forward pass, so the
@@ -49,14 +61,14 @@ type utf16Counter struct {
 
 // units returns how many UTF-16 units come before offset.
 func (c *utf16Counter) units(offset int) int {
-	c.count += utf16Len(c.text[c.pos:offset])
+	c.count += UTF16Len(c.text[c.pos:offset])
 	c.pos = offset
 	return c.count
 }
 
-// utf16Len returns how many UTF-16 units s takes. A rune outside the basic plane, such as an
+// UTF16Len returns how many UTF-16 units s takes. A rune outside the basic plane, such as an
 // emoji, takes two.
-func utf16Len(s string) int {
+func UTF16Len(s string) int {
 	n := 0
 	for i := 0; i < len(s); {
 		if s[i] < utf8.RuneSelf {

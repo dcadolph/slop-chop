@@ -1,0 +1,170 @@
+/* Live checking: when to read a note, and handing the answer to every pane that shows it. Panes on
+   one note share one check. */
+"use strict";
+
+const { showFindings } = require("./marks");
+
+// PAUSE_MS is how long typing has to stop before a check.
+const PAUSE_MS = 600;
+
+// SLOW_MS is how long a check may take before the note gets a longer pause, with the edited
+// paragraph read by itself in the meantime.
+const SLOW_MS = 300;
+
+// AT_ONCE_MS is the pause after a change nobody is typing, such as a fix.
+const AT_ONCE_MS = 30;
+
+// Live runs the checks. fileOf returns the file an editor state shows, or null. accept takes a
+// file, its text, and its findings and returns the ones to show.
+class Live {
+  constructor({ engine, settings, fileOf, accept, clock = performance }) {
+    Object.assign(this, { engine, settings, fileOf, accept, clock });
+    this.notes = new Map();
+    this.ready = false;
+    this.enabled = true;
+    this.settingsTimer = null;
+  }
+
+  // start lets checks run. Before it, the app is still opening the workspace.
+  start() {
+    this.ready = true;
+    for (const note of this.notes.values()) this.schedule(note, AT_ONCE_MS);
+  }
+
+  // keyOf returns what a view's checks are shared under: its file, or the view for a text with none.
+  keyOf(view) {
+    return this.fileOf(view.state) || view;
+  }
+
+  // add starts checking a view. A view added with always is checked with underlines off too.
+  add(view, always = false) {
+    const key = this.keyOf(view);
+    let note = this.notes.get(key);
+    if (!note) {
+      note = { key, views: new Map(), version: 0, timer: null, fullTimer: null, took: 0, edited: null };
+      this.notes.set(key, note);
+    }
+    note.views.set(view, always);
+    this.schedule(note, AT_ONCE_MS);
+  }
+
+  // remove stops checking a view, and forgets a note no view shows.
+  remove(view) {
+    for (const [key, note] of this.notes) {
+      if (!note.views.delete(view) || note.views.size > 0) continue;
+      this.stop(note);
+      this.notes.delete(key);
+      this.engine.forget(key);
+    }
+  }
+
+  // noteOf returns the note a view is checked under.
+  noteOf(view) {
+    return [...this.notes.values()].find((note) => note.views.has(view));
+  }
+
+  // changed hears about every update of a view. typed is false for a change of ours.
+  changed(view, changes, typed) {
+    let note = this.noteOf(view);
+    if (!note || note.key !== this.keyOf(view)) {
+      const always = note ? note.views.get(view) : false;
+      this.remove(view);
+      this.add(view, always);
+      note = this.noteOf(view);
+    }
+    const { doc } = view.state;
+    // The app copies an edit to the other panes of the note, which is no new edit.
+    if (note.doc && note.doc.eq(doc)) return;
+    note.doc = doc;
+    let { from, to } = note.edited || { from: Infinity, to: -1 };
+    if (note.edited) {
+      from = changes.mapPos(from, -1);
+      to = changes.mapPos(to, 1);
+    }
+    changes.iterChangedRanges((_a, _b, start, end) => {
+      from = Math.min(from, start);
+      to = Math.max(to, end);
+    });
+    note.edited = { from, to };
+    this.engine.changed(note.key, ++note.version);
+    this.schedule(note, typed ? PAUSE_MS : AT_ONCE_MS);
+  }
+
+  // recheck reads every open note again, for settings that changed. A burst makes one check.
+  recheck() {
+    clearTimeout(this.settingsTimer);
+    this.settingsTimer = setTimeout(() => {
+      for (const note of this.notes.values()) {
+        this.engine.changed(note.key, ++note.version);
+        note.edited = null;
+        this.schedule(note, 0);
+      }
+    }, PAUSE_MS / 2);
+  }
+
+  // schedule plans the next check of a note, replacing one already planned.
+  schedule(note, delay) {
+    this.stop(note);
+    if (!this.ready) return;
+    const slow = note.took > SLOW_MS && note.edited && delay === PAUSE_MS;
+    const run = (partial) => this.run(note, partial).catch((err) => (note.error = err));
+    if (slow) note.timer = setTimeout(() => run(true), PAUSE_MS);
+    note.fullTimer = setTimeout(() => run(false), slow ? Math.max(PAUSE_MS, 2 * note.took) : delay);
+  }
+
+  // stop cancels what is planned for a note.
+  stop(note) {
+    clearTimeout(note.timer);
+    clearTimeout(note.fullTimer);
+  }
+
+  // wanted reports whether anyone looks at a note's findings.
+  wanted(note) {
+    return this.enabled || [...note.views.values()].some(Boolean);
+  }
+
+  // run checks a note, or only the paragraphs edited since the last full check.
+  async run(note, partial) {
+    if (!this.wanted(note)) return;
+    await this.engine.start();
+    // On the main thread a check would freeze typing.
+    if (this.engine.mode !== "worker" || note.views.size === 0) return;
+    const [view] = note.views.keys();
+    const { doc } = view.state;
+    const { version } = note;
+    note.doc = doc;
+    const range = partial && note.edited ? paragraphs(doc, note.edited) : null;
+    const text = doc.toString();
+    const started = this.clock.now();
+    const answer = await this.engine.check(text, this.settings(), { key: note.key, version, range });
+    if (!answer) return;
+    note.error = null;
+    if (!range) {
+      note.took = this.clock.now() - started;
+      note.edited = null;
+    }
+    const findings = this.accept(this.fileOf(view.state), text, answer.findings, Boolean(range));
+    for (const [pane, always] of note.views) {
+      if ((this.enabled || always) && pane.state.doc.eq(doc)) showFindings(pane, findings, range);
+    }
+  }
+
+  // close cancels everything.
+  close() {
+    clearTimeout(this.settingsTimer);
+    for (const note of this.notes.values()) this.stop(note);
+    this.notes.clear();
+    this.ready = false;
+  }
+}
+
+// paragraphs grows a range to the blank lines around it.
+function paragraphs(doc, { from, to }) {
+  let first = doc.lineAt(Math.min(from, doc.length));
+  let last = doc.lineAt(Math.min(to, doc.length));
+  while (first.number > 1 && first.text.trim()) first = doc.line(first.number - 1);
+  while (last.number < doc.lines && last.text.trim()) last = doc.line(last.number + 1);
+  return { start: first.from, end: last.to };
+}
+
+module.exports = { Live, PAUSE_MS, paragraphs };

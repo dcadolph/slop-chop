@@ -9,6 +9,8 @@
 const { Plugin, Notice, MarkdownView } = require("obsidian");
 const { Chopper } = require("./src/chopper");
 const { Engine } = require("./src/engine");
+const { Ignores } = require("./src/ignores");
+const { Marker } = require("./src/marker");
 const { DEFAULT_SETTINGS, engineSettings } = require("./src/settings");
 const { SlopChopSettingTab } = require("./src/settings-tab");
 const runtime = require("./engine/runtime");
@@ -19,17 +21,21 @@ class SlopChopPlugin extends Plugin {
   // onload registers the ribbon, commands, and settings. The engine starts once the workspace
   // is up, so it never slows the app's own startup.
   async onload() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, { ignored: {} }, await this.loadData());
     this.engine = new Engine({
       runtime,
       packed,
       onFallback: () =>
-        new Notice("slop-chop could not start in the background, so chopping a long note may pause the app."),
+        new Notice("slop-chop could not start in the background, so underlines are off and chopping a long note may pause the app."),
     });
-    this.chopper = new Chopper(this.app, this.engine, () => engineSettings(this.settings));
+    this.ignores = new Ignores(this.settings.ignored, () => this.saveData(this.settings));
+    this.chopper = new Chopper(this.app, this.engine, () => this.engineSettings(), this.ignores);
+    this.marker = new Marker(this);
+    this.registerEditorExtension(this.marker.extension);
     this.app.workspace.onLayoutReady(() => {
       // A failed start is tried again by the next chop, which reports what went wrong.
       this.engine.start().catch(() => {});
+      this.marker.live.start();
     });
 
     this.addRibbonIcon("scissors", "Chop note", () => {
@@ -50,8 +56,22 @@ class SlopChopPlugin extends Plugin {
         return true;
       },
     });
+    for (const command of this.marker.commands()) this.addCommand(command);
     this.addSettingTab(new SlopChopSettingTab(this.app, this));
 
+    this.registerEvent(this.app.vault.on("rename", (file, from) => this.ignores.rename(from, file.path)));
+    this.registerEvent(this.app.vault.on("delete", (file) => this.ignores.forget(file.path)));
+    this.registerEvent(
+      this.app.workspace.on("editor-menu", (menu, editor, owner) => {
+        const ranges = selectedRanges(editor);
+        if (ranges.length > 0) {
+          menu.addItem((item) =>
+            item.setTitle("Chop selection").setIcon("scissors").onClick(() => this.chopper.chop(owner, ranges)),
+          );
+        }
+        this.marker.addToMenu(menu, editor);
+      }),
+    );
     this.registerEvent(
       this.app.workspace.on("editor-change", (editor, owner) => {
         if (this.chopper.watching(owner.file)) this.chopper.changed(owner.file, editor.getValue());
@@ -61,6 +81,8 @@ class SlopChopPlugin extends Plugin {
 
   // onunload stops the engine and its worker.
   onunload() {
+    this.marker.live.close();
+    this.chopper.close();
     this.engine.close();
   }
 
@@ -81,8 +103,14 @@ class SlopChopPlugin extends Plugin {
     return this.engine.call("slopChoices", {});
   }
 
-  // saveSettings persists the settings.
+  // engineSettings returns the settings in the shape the engine takes.
+  engineSettings() {
+    return engineSettings(this.settings);
+  }
+
+  // saveSettings persists the settings and applies them to the open notes.
   async saveSettings() {
+    this.marker.refresh();
     await this.saveData(this.settings);
   }
 }
