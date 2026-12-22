@@ -809,24 +809,24 @@
       const cls = f.rule.includes(":") ? f.rule.split(":", 1)[0] : f.rule;
       const reason =
         {
-          word: "This word sits on the block list of terms models lean on.",
-          phrase: "A stock phrase of the machine register.",
-          char: "A character the profile normalizes. Only the em-dash and invisible characters count toward the score.",
-          structural: "A sentence shape of model prose. Shapes count double toward the score.",
-          replace: "A word swap from the profile or a preset.",
-          drop: "A word the profile or a preset cuts outright.",
+          word: "An overused word that has stopped saying much.",
+          phrase: "A stock phrase. Readers have seen it so often that they skim past it.",
+          char: "A character that gets tidied. Only em-dashes and invisible characters count toward the score.",
+          structural: "A stock sentence pattern. It sounds polished but adds little.",
+          replace: "Overused in stock writing. A plainer word does the job.",
+          drop: "Filler. The sentence says the same thing without it.",
           case: "Your voice fixes how this word is capitalized.",
           regex: "One of your own regex rules.",
           spelling: "The dialect setting enforces this spelling.",
-          length: "A sentence longer than the profile's sentence length limit. It carries no score weight.",
+          length: "This sentence is longer than the limit you set. It doesn't count toward the score.",
           voice: "A step in the passive voice. Procedures read best as an instruction: say who does what.",
-        }[cls] || "House-style cleanup. It carries no score weight.";
+        }[cls] || "Tidying only. It doesn't count toward the score.";
       const action =
         f.replacement === undefined || f.replacement === null
-          ? "It only flags; the rewording is your call."
+          ? "There's no automatic fix, so the rewording is yours."
           : f.replacement === ""
-            ? "The profile cuts it."
-            : "The profile swaps it.";
+            ? "The fix removes it."
+            : "The fix swaps it.";
       return reason + " " + action;
     }
 

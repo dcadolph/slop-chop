@@ -107,8 +107,8 @@ func TestCheckWhy(t *testing.T) {
 		t.Fatalf("err = %v, want errFindings", err)
 	}
 	for _, want := range []string{
-		"A stock phrase of the machine register. The profile swaps it.",
-		"block list of terms models lean on. It only flags",
+		"they skim past it. The fix swaps it.",
+		"An overused word that has stopped saying much. There's no automatic fix",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr missing %q:\n%s", want, stderr)
@@ -116,7 +116,7 @@ func TestCheckWhy(t *testing.T) {
 	}
 	// Without the flag, no explanation lines appear.
 	_, plain, _ := runCLI(t, []string{"check"}, "In summary, we leverage robust synergy.")
-	if strings.Contains(plain, "machine register") {
+	if strings.Contains(plain, "skim past it") {
 		t.Errorf("explanations printed without --why:\n%s", plain)
 	}
 }

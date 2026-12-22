@@ -327,7 +327,7 @@ async function main() {
   await page.click("#sc-findings summary");
   await page.click("#sc-findings-list li:first-child");
   const why = await page.textContent("#sc-findings-list li.open .sc-find-why");
-  if (!/word swap/.test(why)) throw new Error("why line missing or wrong: " + why);
+  if (!/plainer word/.test(why)) throw new Error("why line missing or wrong: " + why);
   await page.click("#sc-findings-list li.open .sc-keep");
   await page.waitForTimeout(400);
   const kept = await page.evaluate(() => ({

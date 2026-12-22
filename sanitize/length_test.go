@@ -276,8 +276,8 @@ func TestSentenceLengthSurvivesDedupe(t *testing.T) {
 func TestSentenceLengthReason(t *testing.T) {
 	t.Parallel()
 	got := Why(Finding{Rule: "length:step"})
-	want := "A sentence longer than the profile's sentence length limit. It carries no score " +
-		"weight. It only flags; the rewording is your call."
+	want := "This sentence is longer than the limit you set. It doesn't count toward the score. " +
+		"There's no automatic fix, so the rewording is yours."
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("Why mismatch (-want +got):\n%s", diff)
 	}

@@ -244,8 +244,10 @@ type checkResult struct {
 	After *checkSide `json:"after,omitempty"`
 }
 
-// readSide builds the reading of text from its findings and its score.
-func readSide(s *sanitize.Sanitizer, text string, found []sanitize.Finding, score sanitize.Score) (checkSide, error) {
+// readSide builds the reading of text from its findings and its score. The voice words the reasons.
+func readSide(
+	s *sanitize.Sanitizer, voice sanitize.Voice, text string, found []sanitize.Finding, score sanitize.Score,
+) (checkSide, error) {
 	spans, err := sanitize.UTF16Spans(text, found)
 	if err != nil {
 		return checkSide{}, err
@@ -254,7 +256,7 @@ func readSide(s *sanitize.Sanitizer, text string, found []sanitize.Finding, scor
 	findings := make([]checkFinding, len(found))
 	for i, f := range found {
 		findings[i] = checkFinding{
-			Finding: f, UTF16Span: spans[i], Weight: s.Weight(f.Rule), Reason: sanitize.Reason(f.Rule),
+			Finding: f, UTF16Span: spans[i], Weight: s.Weight(f.Rule), Reason: voice.Reason(f),
 			Heading: headings[i],
 		}
 		if p, ok := s.PatchFor(text, f); ok {
@@ -282,12 +284,13 @@ func check(_ js.Value, args []js.Value) any {
 	if err != nil {
 		return errJSON(err)
 	}
+	voice := req.Settings.Voice
 	if req.Range != nil {
 		from, to := sanitize.ByteOffset(req.Text, req.Range.Start), sanitize.ByteOffset(req.Text, req.Range.End)
 		if from > to {
 			return errJSON(errors.Join(ErrRequest, errors.New("range ends before it starts")))
 		}
-		side, err := readSide(s, req.Text, s.CheckRange(req.Text, from, to), sanitize.Score{})
+		side, err := readSide(s, voice, req.Text, s.CheckRange(req.Text, from, to), sanitize.Score{})
 		if err != nil {
 			return errJSON(err)
 		}
@@ -295,18 +298,18 @@ func check(_ js.Value, args []js.Value) any {
 	}
 	if !req.Fix {
 		findings, score := s.Read(req.Text)
-		side, err := readSide(s, req.Text, findings, score)
+		side, err := readSide(s, voice, req.Text, findings, score)
 		if err != nil {
 			return errJSON(err)
 		}
 		return marshal(checkResult{checkSide: side})
 	}
 	r := s.KeepHeadings().Review(req.Text)
-	before, err := readSide(s, req.Text, r.Findings, r.Score)
+	before, err := readSide(s, voice, req.Text, r.Findings, r.Score)
 	if err != nil {
 		return errJSON(err)
 	}
-	after, err := readSide(s, r.Output, r.Remaining, r.ScoreAfter)
+	after, err := readSide(s, voice, r.Output, r.Remaining, r.ScoreAfter)
 	if err != nil {
 		return errJSON(err)
 	}
