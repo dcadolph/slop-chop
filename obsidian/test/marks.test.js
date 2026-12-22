@@ -18,7 +18,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function open(t, saved = null) {
   globalThis.Worker = ThreadWorker;
   notices.length = shown.length = 0;
-  const plugin = new SlopChop(saved);
+  const plugin = new SlopChop({ welcomed: true, ...saved });
   await plugin.onload();
   await plugin.engine.start();
   const views = [];

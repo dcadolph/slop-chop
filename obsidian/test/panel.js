@@ -26,7 +26,7 @@ async function until(fn, what) {
 async function open(t, text, { saved = null, WorkerClass = ThreadWorker, mode = "source" } = {}) {
   globalThis.Worker = WorkerClass;
   notices.length = shown.length = 0;
-  const plugin = new SlopChop(saved);
+  const plugin = new SlopChop({ welcomed: true, ...saved });
   const { app } = plugin;
   await plugin.onload();
   const views = [];

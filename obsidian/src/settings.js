@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS = {
   statusBar: true,
   alwaysReview: false,
   excluded: [],
+  welcomed: false,
   ignored: {},
 };
 

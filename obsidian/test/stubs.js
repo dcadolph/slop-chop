@@ -386,8 +386,9 @@ const obsidian = {
   },
   Setting,
   Notice: class {
-    constructor(body) {
+    constructor(body, ms) {
       this.body = body;
+      this.ms = ms;
       this.buttons = body instanceof window.Node ? body.all("button") : [];
       this.message = body instanceof window.Node ? body.firstChild.textContent : body;
       notices.push(this.message);

@@ -7,8 +7,8 @@ const { Notice } = require("obsidian");
 const NOTICE_MS = 10000;
 
 // showNotice shows a message with a button for each entry of buttons, a map of label to what it
-// does, and returns the buttons by label.
-function showNotice(message, buttons) {
+// does, and returns the buttons by label. With ms at 0 it stays until it is clicked.
+function showNotice(message, buttons, ms = NOTICE_MS) {
   const body = document.createDocumentFragment();
   body.append(message);
   const row = document.createElement("div");
@@ -22,7 +22,7 @@ function showNotice(message, buttons) {
     made[label] = el;
   }
   body.append(row);
-  new Notice(body, NOTICE_MS);
+  new Notice(body, ms);
   return made;
 }
 

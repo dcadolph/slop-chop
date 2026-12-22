@@ -1,6 +1,7 @@
 /* slop-chop for Obsidian. Chops AI slop from a note or a selection with the same rules
    engine as slop-chop.com, shipped inside main.js as gzipped WebAssembly and run in the
-   app. No filesystem access, no network: your text never leaves the vault. This file is
+   app. No network: your text never leaves the vault. Besides the notes you chop, it writes only its
+   own settings and scan results, in its own folder. This file is
    the plugin's entry; `make obsidian` generates engine/, the Go runtime and the engine
    payload as modules, and bundles it all into obsidian/dist/main.js, the file releases
    ship. */
@@ -30,7 +31,8 @@ class SlopChopPlugin extends Plugin {
   // onload registers the panel, commands, and settings. The engine starts once the workspace
   // is up, so it never slows the app's own startup.
   async onload() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, { ignored: {}, excluded: [] }, await this.loadData());
+    const saved = await this.loadData();
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, { ignored: {}, excluded: [] }, saved);
     this.engine = new Engine({
       runtime,
       packed,
@@ -54,7 +56,7 @@ class SlopChopPlugin extends Plugin {
     }
     this.app.workspace.onLayoutReady(() => {
       // A failed start is tried again by the next chop, which reports what went wrong.
-      this.engine.start().catch(() => {});
+      this.engine.start().then(() => this.welcome(Boolean(saved)), () => {});
       this.marker.live.start();
       this.current.update();
     });
@@ -148,6 +150,22 @@ class SlopChopPlugin extends Plugin {
     this.marker.live.close();
     this.chopper.close();
     this.engine.close();
+  }
+
+  // welcome says once, ever, what the underlines are. With saved settings the plugin was here before,
+  // when the scissors still chopped. Without a worker there are no underlines to speak of.
+  async welcome(updated) {
+    const { settings } = this;
+    if (settings.welcomed || !settings.underline || this.engine.mode !== "worker") return;
+    settings.welcomed = true;
+    const scissors = updated ? " The scissors now open the panel. Chop note is in there, and still a command." : "";
+    const turnOff = () => {
+      settings.underline = false;
+      return this.saveSettings();
+    };
+    const words = `slop-chop now underlines stock phrasing as you write. Hover to see why.${scissors}`;
+    showNotice(words, { "Got it": () => {}, "Turn off": turnOff }, 0);
+    await this.saveData(settings);
   }
 
   // activeView returns the note in use, or null. Someone in the panel is using the note beside it.

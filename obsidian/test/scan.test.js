@@ -24,7 +24,7 @@ const VAULT = {
 // load starts the plugin over a vault. stored is what an earlier run left in the plugin's folder.
 async function load(t, files, { saved = null, stored = {}, WorkerClass = ThreadWorker, caches = {} } = {}) {
   globalThis.Worker = WorkerClass;
-  const plugin = new SlopChop(saved);
+  const plugin = new SlopChop({ welcomed: true, ...saved });
   const { app } = plugin;
   Object.assign(app.files, files);
   Object.assign(app.stored, stored);

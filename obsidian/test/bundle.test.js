@@ -14,7 +14,7 @@ const CLEAVER = { presets: ["cleaver"], dialect: "", voice: {} };
 async function open(t, WorkerClass = ThreadWorker, saved = null) {
   globalThis.Worker = WorkerClass;
   notices.length = shown.length = 0;
-  const plugin = new SlopChop(saved);
+  const plugin = new SlopChop({ welcomed: true, ...saved });
   await plugin.onload();
   t.after(() => {
     plugin.onunload();
@@ -286,7 +286,7 @@ test("a clean note, a note of flags, and no note each say so", async (t) => {
 test("settings saved by 0.55.1 load as they were and still apply", async (t) => {
   const saved = { preset: "plain", voiceKeep: "robust\n", voicePrefer: "utilize => employ\nvery", voiceAvoid: "synergy" };
   const plugin = await open(t, ThreadWorker, saved);
-  const added = { dialect: "", underline: true, statusBar: true, alwaysReview: false, excluded: [], ignored: {} };
+  const added = { dialect: "", underline: true, statusBar: true, welcomed: true, alwaysReview: false, excluded: [], ignored: {} };
   assert.deepStrictEqual(plugin.settings, { ...saved, ...added });
   const { editor } = show(plugin, "We utilize a very robust synergy.\n");
   await command(plugin, "chop-note");
