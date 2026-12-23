@@ -300,6 +300,13 @@ function newApp() {
         exists: async (path) => path in app.stored,
         read: async (path) => app.stored[path],
         write: async (path, text) => (app.stored[path] = text),
+        remove: async (path) => delete app.stored[path],
+        // The app refuses to rename onto a file that is there.
+        rename: async (from, to) => {
+          if (to in app.stored) throw new Error("Destination file already exists!");
+          app.stored[to] = app.stored[from];
+          delete app.stored[from];
+        },
       },
       read: async (file) => app.files[file.path],
       cachedRead: async (file) => app.files[file.path],
