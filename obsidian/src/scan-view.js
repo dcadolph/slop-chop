@@ -15,7 +15,7 @@ const PAGE = 200;
 const REDRAW_MS = 1000;
 
 // COLUMNS are the headings of the list.
-const COLUMNS = ["Note", "Score", "Tells", "Words", "Last changed"];
+const COLUMNS = ["Note", "Score", "Can fix", "Tells", "Words", "Last changed"];
 
 // number returns a count the way the reader's language writes it.
 const number = (n) => n.toLocaleString();
@@ -167,7 +167,7 @@ class ScanList {
   }
 
   // drawRow adds the row of one note. The name is the button, and a click anywhere on the row counts.
-  drawRow({ file, score, tells, words, mtime }) {
+  drawRow({ file, score, fixable, tells, words, mtime }) {
     const { add } = this;
     const row = add(this.body, "tr", "");
     const name = add(row, "td", "slop-chop-scan-note");
@@ -179,7 +179,7 @@ class ScanList {
     const scored = add(row, "td", "slop-chop-scan-number");
     new Meter(scored, "row").set(score);
     add(scored, "span", "slop-chop-scan-score", number(score));
-    for (const n of [tells, words]) add(row, "td", "slop-chop-scan-number", number(n));
+    for (const n of [fixable, tells, words]) add(row, "td", "slop-chop-scan-number", number(n));
     add(row, "td", "slop-chop-scan-date", this.dates.format(mtime));
     row.addEventListener("click", (event) => this.open(file, event));
   }

@@ -2,6 +2,7 @@
    so the next scan reads only what changed. It never changes a note. */
 "use strict";
 
+const { canFix, isTell } = require("./chop");
 const { BACKGROUND } = require("./engine");
 const { hash } = require("./ignores");
 const { isShort, summarize } = require("./score");
@@ -11,7 +12,7 @@ const { isShort, summarize } = require("./score");
 const STORE = "scan.json";
 
 // FORMAT is the shape of the store. A store of another shape is not read.
-const FORMAT = 1;
+const FORMAT = 2;
 
 // TOO_LONG is the size in bytes past which a note is left out. One check cannot be broken off, and
 // the open note would wait on it for many seconds.
@@ -28,6 +29,14 @@ const SETTLE_MS = 2000;
 
 // NO_WORKER is why there is no scan when the engine runs on the app's own thread.
 const NO_WORKER = "Scanning needs the engine to run in the background, and it could not start there.";
+
+// countsOf returns the numbers of a row from an answer of the engine and its findings, with ignored set
+// on the ones that are.
+function countsOf(findings, { score, band }) {
+  const { count } = summarize({ tells: findings.map((finding) => ({ finding })), score, band });
+  const fixable = findings.filter((f) => isTell(f) && canFix(f) && !f.ignored).length;
+  return { score: score.value, fixable, tells: count, words: score.words };
+}
 
 // Scan holds the results for a vault and works through the notes that need one.
 class Scan {
@@ -68,8 +77,8 @@ class Scan {
         const saved = JSON.parse(await adapter.read(this.path()));
         if (saved.format !== FORMAT) return;
         for (const [path, entry] of Object.entries(saved.notes)) {
-          const [mtime, sign, ignored, score, tells, words] = entry;
-          this.entries.set(path, { mtime, sign, ignored, score, tells, words });
+          const [mtime, sign, ignored, score, fixable, tells, words] = entry;
+          this.entries.set(path, { mtime, sign, ignored, score, fixable, tells, words });
         }
       } catch {
         this.entries.clear();
@@ -86,7 +95,7 @@ class Scan {
     this.writing = this.writing
       .then(() => {
         const notes = {};
-        for (const [path, e] of this.entries) notes[path] = [e.mtime, e.sign, e.ignored, e.score, e.tells, e.words];
+        for (const [path, e] of this.entries) notes[path] = [e.mtime, e.sign, e.ignored, e.score, e.fixable, e.tells, e.words];
         return this.app.vault.adapter.write(this.path(), JSON.stringify({ format: FORMAT, notes }));
       })
       .catch(() => {});
@@ -250,10 +259,9 @@ class Scan {
       ignored: ignores.locate(file.path, text),
     });
     if (!answer) return false;
-    const tells = ignores.mark(file.path, text, answer.findings).map((finding) => ({ finding }));
-    const { count } = summarize({ tells, score: answer.score, band: answer.band });
+    const counts = countsOf(ignores.mark(file.path, text, answer.findings), answer);
     // The path is read again, since the note may have been renamed while it was checked.
-    this.entries.set(file.path, { mtime, sign, ignored, score: answer.score.value, tells: count, words: answer.score.words });
+    this.entries.set(file.path, { mtime, sign, ignored, ...counts });
     return true;
   }
 

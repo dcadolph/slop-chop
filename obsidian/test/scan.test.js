@@ -68,8 +68,10 @@ test("a scan ranks the notes, leaves out short ones, and changes none", async (t
   const cells = root.all("tbody tr")[0].all("td").map((td) => td.textContent);
   const { score, findings } = await vault.plugin.engine.check(VAULT["work/bad.md"], await vault.plugin.engineSettings());
   assert.strictEqual(cells[1], String(score.value));
-  assert.strictEqual(cells[2], String(findings.filter((f) => f.weight > 0).length));
-  assert.strictEqual(cells[3], String(score.words));
+  const tells = findings.filter((f) => f.weight > 0);
+  assert.strictEqual(cells[2], String(tells.filter((f) => f.replacement !== undefined).length));
+  assert.strictEqual(cells[3], String(tells.length));
+  assert.strictEqual(cells[4], String(score.words));
 });
 
 test("the next scan reads only what changed, even after a restart", async (t) => {
@@ -181,7 +183,7 @@ test("ignoring a tell drops the saved result, and the row follows", async (t) =>
   const { findings } = await plugin.engine.check(text, await plugin.engineSettings());
   read.length = 0;
   plugin.ignore(file, text, findings.filter((f) => f.match === "delve"));
-  const tells = () => root.all("tbody tr").find((tr) => tr.textContent.startsWith("some")).all("td")[2].textContent;
+  const tells = () => root.all("tbody tr").find((tr) => tr.textContent.startsWith("some")).all("td")[3].textContent;
   assert.strictEqual(tells(), "1");
   await until(() => tells() === "0", "the row to follow");
   assert.strictEqual(read.length, 1);
@@ -216,6 +218,29 @@ test("results follow a renamed folder and go with a deleted note", async (t) => 
   await scan(vault);
   assert.strictEqual(read.length, 0);
   assert.deepStrictEqual(Object.keys(JSON.parse(app.stored[STORE]).notes).sort(), ["job/bad.md", "job/old/some.md", "short.md"]);
+});
+
+test("Can fix leaves out headings, tells that need the writer, and ignored ones", async (t) => {
+  const text = `# A robust plan\n\n${PLAIN}We delve into it, and we utilize it. It's not just a tool, it's a movement.\n`;
+  const vault = await load(t, { "a.md": text });
+  const root = await scan(vault);
+  const { plugin, app } = vault;
+  const count = () => root.querySelector("tbody tr").all("td").slice(2, 4).map((td) => Number(td.textContent));
+  const { findings } = await plugin.engine.check(text, await plugin.engineSettings());
+  const tells = findings.filter((f) => f.weight > 0);
+  assert.ok(tells.some((f) => f.heading) && tells.some((f) => f.replacement === undefined));
+  assert.deepStrictEqual(count(), [2, tells.length]);
+  plugin.ignore(app.file("a.md"), text, findings.filter((f) => f.match === "delve"));
+  await until(() => count()[0] === 1, "the count to follow");
+});
+
+test("results saved in an older shape are worked out again", async (t) => {
+  const first = await load(t, VAULT);
+  await scan(first);
+  const saved = JSON.parse(first.app.stored[STORE]);
+  const next = await load(t, VAULT, { stored: { [STORE]: JSON.stringify({ ...saved, format: saved.format - 1 }) } });
+  await scan(next);
+  assert.strictEqual(next.read.length, 4);
 });
 
 test("a filter and a folder narrow the list", async (t) => {
