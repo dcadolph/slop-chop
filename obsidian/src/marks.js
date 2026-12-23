@@ -121,8 +121,17 @@ const tellsField = StateField.define({
   },
 });
 
+// drawn holds what visible returned for a list of tells, since the underlines and the strip both ask.
+const drawn = new WeakMap();
+
 // visible returns the tells that get a mark. Where they overlap, the smallest has it.
 function visible(tells) {
+  if (!drawn.has(tells)) drawn.set(tells, apart(tells));
+  return drawn.get(tells);
+}
+
+// apart returns the marked tells in order, with the larger of any two that overlap left out.
+function apart(tells) {
   const out = [];
   for (const tell of tells.filter((t) => t.marked && !t.held).sort((a, b) => a.to - a.from - (b.to - b.from))) {
     if (!out.some((t) => overlaps(t, tell))) out.push(tell);
@@ -279,8 +288,8 @@ function fixTells(view, tells, stage) {
 
 // lined returns a function that reports whether any of a range of a view is underlined.
 function lined(view) {
-  const drawn = view.state.field(marksField, false) !== undefined;
-  const tells = drawn ? visible(view.state.field(tellsField)) : [];
+  const underlining = view.state.field(marksField, false) !== undefined;
+  const tells = underlining ? visible(view.state.field(tellsField)) : [];
   return (from, to) => tells.some((t) => t.from < to && t.to > from);
 }
 
@@ -291,9 +300,14 @@ function nextTell(view, step) {
   const at = view.state.selection.main.head;
   const next =
     step > 0 ? tells.find((t) => t.from > at) || tells[0] : tells.findLast((t) => t.from < at) || tells.at(-1);
-  view.dispatch({ selection: { anchor: next.from }, effects: EditorView.scrollIntoView(next.from, { y: "center" }) });
-  view.focus();
+  goTo(view, next);
   return true;
+}
+
+// goTo puts the cursor at the start of a tell, in the middle of the window, and the keyboard in the note.
+function goTo(view, { from }) {
+  view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+  view.focus();
 }
 
 // Pointer opens the popover under a resting pointer and closes it once the pointer has left.
@@ -437,6 +451,6 @@ function drawing(actions) {
 }
 
 module.exports = {
-  canOpen, drawing, fixTells, fixesOf, jumpTo, lined, markIgnored, newTell, nextTell, openTell, pickTell, showFindings, standing,
-  tellAtCursor, tellsField, tracking,
+  canOpen, drawing, fixTells, fixesOf, goTo, jumpTo, lined, markIgnored, newTell, nextTell, openTell, pickTell, showFindings, standing,
+  tellAtCursor, tellById, tellsField, tracking, visible,
 };

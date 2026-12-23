@@ -42,7 +42,7 @@ class SlopChopSettingTab extends PluginSettingTab {
 
     this.addSwitch(
       "Underline as I write",
-      "Marks stock phrasing in the editor. A solid line can be fixed, and a dotted one needs you.",
+      "Marks stock phrasing in the note and beside the scroll bar. A solid mark can be fixed, and a dotted one needs you.",
       "underline",
     );
     this.addSwitch("Show the score in the status bar", "Click it to open the panel.", "statusBar");

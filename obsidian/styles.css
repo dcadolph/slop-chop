@@ -116,6 +116,79 @@ label.slop-chop-change {
   border-radius: 2px;
 }
 
+/* The heat strip. The bars are solid or dotted as the underlines are, and only they take clicks. */
+
+.slop-chop-strip {
+  pointer-events: none;
+  position: absolute;
+  width: 14px;
+  z-index: 1;
+}
+
+.slop-chop-heat {
+  cursor: pointer;
+  pointer-events: auto;
+  position: absolute;
+  width: 100%;
+}
+
+.slop-chop-heat > span {
+  background-color: var(--color-orange);
+  border-radius: 1.5px;
+  height: 3px;
+  position: absolute;
+  right: 0;
+  transform-origin: right;
+}
+
+.slop-chop-heat.needs-you > span {
+  background: repeating-linear-gradient(to right, var(--color-orange) 0 2px, transparent 2px 4px);
+  border-radius: 0;
+  height: 2px;
+}
+
+.slop-chop-heat.is-1 > span {
+  opacity: 0.5;
+  width: 6px;
+}
+
+.slop-chop-heat.is-2 > span {
+  opacity: 0.75;
+  width: 10px;
+}
+
+.slop-chop-heat.is-3 > span {
+  width: 14px;
+}
+
+/* Dots have half the ink of a bar, so they are stronger. */
+.slop-chop-heat.needs-you.is-1 > span {
+  opacity: 0.8;
+}
+
+.slop-chop-heat.needs-you.is-2 > span {
+  opacity: 0.9;
+}
+
+.slop-chop-heat:hover > span,
+.slop-chop-heat.needs-you:hover > span {
+  opacity: 1;
+}
+
+.slop-chop-heat.is-leaving {
+  pointer-events: none;
+}
+
+.slop-chop-heat.is-leaving > span {
+  animation: slop-chop-shrink 0.2s ease-in forwards;
+}
+
+@keyframes slop-chop-shrink {
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* The show of a chop. The old words lie over the new ones until the beat. */
 
 .slop-chop-tint.is-dropped {

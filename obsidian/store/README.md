@@ -14,6 +14,8 @@ Chop the whole note at once, see every change, and take it all back with one und
 
 A solid line can be fixed for you. A dotted line needs you. Hover to see the reason, then **Fix** it, **Ignore** it there, or **Always keep** the word.
 
+Marks beside the scroll bar show where in the note they are, wider and stronger where there are more. Click one to go there.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/marks-dark.png">
   <img alt="A note with stock phrases underlined and a popover open on the word delve, with buttons to fix, ignore, or always keep it" src="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/marks-light.png">
@@ -60,7 +62,7 @@ Every command is in the command palette under "slop-chop", and none has a hotkey
 |---|---|
 | Preset | Sets how hard a chop cuts. |
 | Spelling | Rewrites words to the spelling you pick. It is off at first. |
-| Underline as I write | Turns the underlines on or off. |
+| Underline as I write | Turns the marks in the note and beside the scroll bar on or off. |
 | Show the score in the status bar | Turns that item on or off. |
 | Always review first | Lists the changes before every chop. It is off at first. |
 | Voice | Holds the words to always keep, your own swaps, and your own words to flag. |
@@ -71,7 +73,7 @@ Every command is in the command palette under "slop-chop", and none has a hotkey
 - The score measures how dense a note is with stock phrasing. It is not proof of who wrote it.
 - The rules are for English.
 - Some swaps will not suit your sentence. Look over the changes, and put back the ones you do not like.
-- Reading view shows no underlines. The panel still lists the tells there.
+- Reading view shows no underlines and no marks beside the scroll bar. The panel still lists the tells there.
 - Desktop only for now, on Obsidian 1.4.10 or later.
 
 ## Install

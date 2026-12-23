@@ -8,6 +8,7 @@ const { Live } = require("./live");
 const marks = require("./marks");
 const { showNotice } = require("./notice");
 const { parseWords } = require("./settings");
+const { heatStrip } = require("./strip");
 const { keepable, missedFixes } = require("./tell");
 
 // fileOf returns the file an editor state shows, or null.
@@ -38,6 +39,7 @@ class Marker {
       canIgnore: (view) => Boolean(fileOf(view.state)),
       linked: (view, tell) => this.linked(view, tell),
     };
+    this.strip = heatStrip((view) => plugin.stage.movesIn(view));
     // The app holds on to this array, so its contents change and the array stays.
     this.extension = [];
     this.fill();
@@ -45,7 +47,7 @@ class Marker {
 
   // fill sets the editor extension for the settings in force.
   fill() {
-    const draw = this.plugin.settings.underline ? [marks.drawing(this.actions)] : [];
+    const draw = this.plugin.settings.underline ? [marks.drawing(this.actions), this.strip] : [];
     this.extension.splice(0, this.extension.length, marks.tracking(this.live), this.plugin.stage.extension, ...draw);
   }
 

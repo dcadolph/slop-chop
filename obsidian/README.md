@@ -36,6 +36,9 @@ Stock phrasing is underlined as you write. A solid line can be fixed for you, an
 a dotted one needs you. Hover to see why, then **Fix** it, **Ignore** it there, or **Always keep**
 the word. Commands do the same from the keyboard, and jump to the next or previous tell.
 
+Marks beside the scroll bar show where in the note they are, wider and stronger where there are
+more. Click one to go there.
+
 ### Panel
 
 The scissors ribbon icon opens it, and so does the score in the status bar. It shows
@@ -94,7 +97,7 @@ workflow copies them into the plugin repo, so change them here.
 |----------------------------------|----------------------------------------------------------------------------------------------------|
 | Preset                           | Sets how hard a chop cuts.                                                                         |
 | Spelling                         | Rewrites words to American or British spelling. It is off at first.                                |
-| Underline as I write             | Turns the marks on or off.                                                                         |
+| Underline as I write             | Turns the marks in the note and beside the scroll bar on or off.                                   |
 | Show the score in the status bar | Turns that item on or off.                                                                         |
 | Always review first              | Lists the changes before every chop. It is off at first.                                           |
 | Voice                            | Holds the words to always keep, your own swaps, and your own words to flag.                        |

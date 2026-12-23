@@ -10,7 +10,7 @@ const INVISIBLE = /^[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]+$/;
 // WORDS are the kinds of rule that catch a word or a phrase rather than a shape.
 const WORDS = new Set(["word", "phrase", "replace", "drop", "spelling"]);
 
-// LONG is how many characters of a match are shown before it is cut.
+// LONG is how many characters of a match are shown before it is cut, unless told.
 const LONG = 80;
 
 // kind returns the class of rule behind a finding.
@@ -37,10 +37,10 @@ function swap(finding) {
   return replacement === "" ? { match: match.trimEnd(), replacement } : { match, replacement };
 }
 
-// clip returns text on one line, cut at LONG characters.
-function clip(text) {
+// clip returns text on one line, cut at a number of characters.
+function clip(text, most = LONG) {
   const line = [...text.replace(/\s+/g, " ").trim()];
-  return line.length <= LONG ? line.join("") : line.slice(0, LONG - 1).join("").trimEnd() + "…";
+  return line.length <= most ? line.join("") : line.slice(0, most - 1).join("").trimEnd() + "…";
 }
 
 // keepable returns the word or phrase that keeping this tell would keep, or null for a shape.

@@ -155,6 +155,12 @@ function canShow(view) {
   return Boolean(view && view.state && view.state.field(showField, false));
 }
 
+// covered reports whether old words still lie over the new ones, so the beat has not come.
+function covered(state) {
+  const show = state.field(showField, false);
+  return Boolean(show) && show.covers.size > 0;
+}
+
 // timing returns when each of n strikes starts and when the beat comes after them.
 function timing(n, { sweep, gap, most, rest }) {
   if (n === 0) return { delays: [], beat: 0 };
@@ -357,4 +363,4 @@ class Stage {
   }
 }
 
-module.exports = { CHOP, FIX, Stage, canShow, showField, timing };
+module.exports = { CHOP, FIX, Stage, canShow, covered, showField, timing };
