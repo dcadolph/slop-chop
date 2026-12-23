@@ -44,7 +44,9 @@ class StatusBar {
     const said = count === 0 && habits.length > 0 ? "No tells, but some habits add to the score" : tells;
     this.el.setText("");
     if (!short) new Meter(this.el, "status").set(state.score.value);
-    this.el.append(short ? tells : `Slop ${state.score.value}`);
+    const { fell } = state;
+    const both = fell && fell.after === state.score.value ? `${fell.before} → ` : "";
+    this.el.append(short ? tells : `Slop ${both}${state.score.value}`);
     this.el.setAttribute("aria-label", short ? `Too short to score. ${tells}.` : `${band}. ${said}.`);
     this.el.toggle(!short || count > 0);
   }

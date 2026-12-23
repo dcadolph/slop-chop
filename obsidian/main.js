@@ -16,12 +16,13 @@ const { Ignores, hash } = require("./src/ignores");
 const { Marker } = require("./src/marker");
 const { Note, noteInFront } = require("./src/note");
 const { showNotice } = require("./src/notice");
-const { PANEL, PanelView, openPanel } = require("./src/panel");
+const { PANEL, PanelView, openPanel, panelShown } = require("./src/panel");
 const { Scan } = require("./src/scan");
 const { SCAN, ScanView, openScan } = require("./src/scan-view");
 const { Scope } = require("./src/scope");
 const { DEFAULT_SETTINGS, engineSettings } = require("./src/settings");
 const { SlopChopSettingTab } = require("./src/settings-tab");
+const { Stage } = require("./src/show");
 const { StatusBar } = require("./src/status-bar");
 const runtime = require("./engine/runtime");
 const packed = require("./engine/payload");
@@ -41,10 +42,16 @@ class SlopChopPlugin extends Plugin {
     });
     this.ignores = new Ignores(this.settings.ignored, () => this.saveData(this.settings));
     this.scope = new Scope(this.app, () => this.settings, async () => (await this.choices()).presets.map((p) => p.name));
-    this.chopper = new Chopper(this.app, this.engine, (file) => this.engineSettings(file), this.ignores, () => this.openPanel());
+    this.stage = new Stage((win) => this.moves(win));
     this.marker = new Marker(this);
     this.registerEditorExtension(this.marker.extension);
     this.current = new Current(this);
+    this.chopper = new Chopper(this.app, this.engine, (file) => this.engineSettings(file), this.ignores, () => this.openPanel(), {
+      stage: this.stage,
+      current: this.current,
+      live: this.marker.live,
+      panelShown: () => panelShown(this.app),
+    });
     this.registerView(PANEL, (leaf) => new PanelView(leaf, this));
     let engineName = "";
     this.scan = new Scan(this, () => (engineName ||= this.manifest.version + hash(packed)));
@@ -145,6 +152,7 @@ class SlopChopPlugin extends Plugin {
 
   // onunload stops the engine and its worker.
   onunload() {
+    this.stage.close();
     this.scan.close();
     this.current.close();
     this.marker.live.close();
@@ -172,6 +180,11 @@ class SlopChopPlugin extends Plugin {
   activeView() {
     const { workspace } = this.app;
     return workspace.getActiveViewOfType(MarkdownView) || (workspace.getActiveViewOfType(PanelView) && noteInFront(this.app));
+  }
+
+  // moves reports whether a window shows motion. The system's own setting always wins.
+  moves(win) {
+    return this.settings.showChop && !(win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
   // openPanel shows the panel.

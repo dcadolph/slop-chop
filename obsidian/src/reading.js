@@ -84,7 +84,10 @@ class Reading {
       const { text } = this;
       const changes = fixesOf(tells, (from, to) => text.slice(from, to));
       const applied = changes.length > 0 && (await this.note.apply(text, changes));
-      if (applied) this.plugin.carryIgnored(this.file, text, changes);
+      if (applied) {
+        this.plugin.carryIgnored(this.file, text, changes);
+        this.plugin.current.ease(this.file);
+      }
       const missed = missedFixes(applied ? changes.length : 0, tells.length);
       if (missed) new Notice(missed);
       await this.load();

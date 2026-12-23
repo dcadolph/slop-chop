@@ -18,10 +18,10 @@ function editing(owner) {
 
 // change applies changes to an editor in one step. Going to CodeMirror itself leaves the cursor,
 // the folds, and the scroll where they are, since Obsidian's own transaction scrolls to the
-// cursor.
-function change(editor, changes) {
+// cursor. effects go in the same step.
+function change(editor, changes, effects = []) {
   if (editor.cm) {
-    editor.cm.dispatch({ changes, userEvent: USER_EVENT });
+    editor.cm.dispatch({ changes, effects, userEvent: USER_EVENT });
     return;
   }
   const at = (offset) => editor.offsetToPos(offset);
@@ -59,11 +59,10 @@ class Note {
       .filter((view) => view instanceof MarkdownView && this.is(view.file));
   }
 
-  // editors returns every editor showing the note.
+  // editors returns every editor showing the note, the owner's first.
   editors() {
-    const owners = new Set(this.views());
-    if (this.owner.file === this.file) owners.add(this.owner);
-    return [...owners].filter(editing).map((owner) => owner.editor);
+    const own = this.owner.file === this.file ? [this.owner] : [];
+    return [...new Set([...own, ...this.views()])].filter(editing).map((owner) => owner.editor);
   }
 
   // read returns the note's text as it is now.
@@ -79,13 +78,14 @@ class Note {
     for (const view of this.views()) await view.save();
   }
 
-  // apply makes the changes if the note still reads as expected, and reports whether it did.
-  async apply(expected, changes) {
+  // apply makes the changes if the note still reads as expected, and reports whether it did. before
+  // hears the editor, or null, just ahead of the change and returns the effects to go with it.
+  async apply(expected, changes, before = () => []) {
     const editors = this.editors();
     if (editors.length > 0) {
       const editor = editors.find((e) => e.getValue() === expected);
       if (!editor) return false;
-      change(editor, changes);
+      change(editor, changes, before(editor));
       return true;
     }
     if (!this.file) return false;
@@ -93,6 +93,7 @@ class Note {
     let applied = false;
     await this.app.vault.process(this.file, (text) => {
       applied = text === expected;
+      if (applied) before(null);
       return applied ? applyChanges(text, changes) : text;
     });
     return applied;

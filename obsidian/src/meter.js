@@ -34,7 +34,7 @@ class Meter {
 
   // set fills the bar to a score, in the color of its band.
   set(value) {
-    this.el.className = `slop-chop-meter for-${this.size} in-${bandOf(value)}${value === 0 ? " is-zero" : ""}`;
+    this.el.className = `slop-chop-meter for-${this.size} in-${bandOf(Math.round(value))}${value === 0 ? " is-zero" : ""}`;
     filled(value).forEach((percent, i) => (this.fills[i].style.width = `${percent}%`));
     return this;
   }

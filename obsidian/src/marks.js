@@ -6,6 +6,7 @@ const { Prec, StateEffect, StateField } = require("@codemirror/state");
 const { Decoration, EditorView, ViewPlugin, keymap, showTooltip } = require("@codemirror/view");
 const { USER_EVENT } = require("./note");
 const { buildPopover } = require("./popover");
+const { CHOP, FIX } = require("./show");
 const { isMarked, swap } = require("./tell");
 
 // HOVER_MS is how long the pointer rests on a mark before the popover opens, and LEAVE_MS how long
@@ -265,12 +266,22 @@ function fixesOf(tells, read) {
   return out;
 }
 
-// fixTells fixes tells as one step and returns the changes it made.
-function fixTells(view, tells) {
+// fixTells fixes tells as one step, shown on the stage, and returns the changes it made.
+function fixTells(view, tells, stage) {
   const { doc, readOnly } = view.state;
   const changes = readOnly ? [] : fixesOf(tells, (from, to) => doc.sliceString(from, to));
-  if (changes.length > 0) view.dispatch({ changes, userEvent: USER_EVENT });
+  if (changes.length === 0) return changes;
+  const act = stage.strike(view, changes, changes.length > 1 ? CHOP : FIX, lined(view));
+  view.dispatch({ changes, effects: act.effects, userEvent: USER_EVENT });
+  act.start();
   return changes;
+}
+
+// lined returns a function that reports whether any of a range of a view is underlined.
+function lined(view) {
+  const drawn = view.state.field(marksField, false) !== undefined;
+  const tells = drawn ? visible(view.state.field(tellsField)) : [];
+  return (from, to) => tells.some((t) => t.from < to && t.to > from);
 }
 
 // nextTell moves the cursor to the next tell, or the one before it, going around at the ends.
@@ -426,6 +437,6 @@ function drawing(actions) {
 }
 
 module.exports = {
-  canOpen, drawing, fixTells, fixesOf, jumpTo, markIgnored, newTell, nextTell, openTell, pickTell, showFindings, standing,
+  canOpen, drawing, fixTells, fixesOf, jumpTo, lined, markIgnored, newTell, nextTell, openTell, pickTell, showFindings, standing,
   tellAtCursor, tellsField, tracking,
 };

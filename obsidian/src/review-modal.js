@@ -5,8 +5,9 @@ const { Modal } = require("obsidian");
 const { addChange } = require("./changes-modal");
 const { Chop, carryTicks, plural } = require("./chop");
 
-// ReviewModal lists each change with a checkbox. apply takes the plan and which of its changes are
-// ticked, and resolves with whether the note still allowed it. replan resolves with the plan for the
+// ReviewModal lists each change with a checkbox. apply takes the plan, which of its changes are
+// ticked, and what closes the window just before the note changes, so the change can be seen. It
+// resolves with whether the note still allowed it. replan resolves with the plan for the
 // note as it is now, which is the same one while the note has not changed.
 class ReviewModal extends Modal {
   constructor(app, plan, { apply, replan, closed }) {
@@ -78,10 +79,9 @@ class ReviewModal extends Modal {
     if (this.busy || !this.ticked.some(Boolean)) return;
     let applied = false;
     const failed = await this.work("Could not chop: ", async () => {
-      applied = await this.apply(this.plan, this.ticked);
+      applied = await this.apply(this.plan, this.ticked, () => this.close());
     });
-    if (applied) this.close();
-    else if (!failed) await this.refresh();
+    if (!applied && !failed) await this.refresh();
   }
 
   // refresh lists the changes again if the note has changed. Choices that still match stay.

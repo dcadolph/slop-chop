@@ -94,7 +94,9 @@ test("Chop note in the panel chops, and the list and score follow", async (t) =>
   assert.ok(cm.state.doc.toString().includes("We use a solid plan."));
   assert.match(root.textContent, /Nothing to chop\. This one reads clean\.$/);
   assert.ok(button(root, "Chop note").disabled);
-  assert.strictEqual(plugin.statusEl.textContent, `Slop ${root.querySelector(".slop-chop-value").textContent}`);
+  assert.match(plugin.statusEl.textContent, /^Slop \d+ → \d+$/);
+  const after = plugin.statusEl.textContent.split(" ").at(-1);
+  await until(() => root.querySelector(".slop-chop-value").textContent === after, "the score to fall");
 });
 
 test("the list is never empty while a check runs", async (t) => {

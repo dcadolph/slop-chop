@@ -5,7 +5,7 @@ const { ItemView, setIcon } = require("obsidian");
 const { canFix, contextAfter, contextBefore, isTell, plural } = require("./chop");
 const { Meter, bandOf } = require("./meter");
 const { addChoices, fixable, maker } = require("./popover");
-const { summarize } = require("./score");
+const { BANDS, CLEAN, summarize } = require("./score");
 const { INVISIBLE, clip, swap } = require("./tell");
 
 // PANEL is the type the app knows the view by.
@@ -19,6 +19,9 @@ const MANY = 3;
 
 // ABOUT says what the score is, and what it is not.
 const ABOUT = "How dense this note is with stock phrasing, from 0 to 100. It can't tell who wrote it.";
+
+// GLINT_MS is how long the glint takes to run along the meter of a note that ends clean.
+const GLINT_MS = 600;
 
 // MESSAGES are the panel's words when there is no list to show.
 const MESSAGES = {
@@ -88,6 +91,12 @@ class Panel {
     this.picked = null;
     this.at = null;
     this.about = false;
+    this.target = null;
+    this.spent = null;
+    this.fall = null;
+    this.glinted = -Infinity;
+    this.dial = null;
+    this.result = null;
     this.drawing = false;
     root.classList.add("slop-chop-panel");
     root.addEventListener("keydown", (event) => this.key(event));
@@ -106,19 +115,24 @@ class Panel {
       this.open.clear();
       this.at = null;
       this.picked = null;
+      this.target = null;
+      this.fall = null;
     }
     this.actions = state.actions || null;
     const inside = root.contains(root.ownerDocument.activeElement);
     const was = this.stops().findIndex((el) => el.dataset.key === this.at);
     const { scrollTop } = root;
+    const told = this.result && this.result.el.contains(root.ownerDocument.activeElement) && root.ownerDocument.activeElement;
     this.drawing = true;
+    this.dial = null;
     root.replaceChildren();
     this.places = new Map();
     this.add = maker(root.ownerDocument);
     if (state.status === "ready") this.drawNote(state);
     else this.drawMessage(state);
     root.scrollTop = scrollTop;
-    this.settle(inside, was);
+    if (told && root.contains(told)) told.focus();
+    else this.settle(inside, was);
     this.drawing = false;
   }
 
@@ -140,12 +154,88 @@ class Panel {
   }
 
   // drawMessage draws the panel with one sentence in place of the list.
-  drawMessage({ status, message, folder }) {
+  drawMessage({ status, message, folder, busy, result }) {
     const words = status === "failed" ? sentence(message) : MESSAGES[folder ? "folder" : status];
     this.add(this.root, "p", "slop-chop-message", words);
     if (status === "off" && !folder) this.button(this.root, "Turn on", "mod-cta", this.turnOn);
-    if (status === "manual") this.button(this.root, "Chop note", "mod-cta", this.chop);
+    if (status === "manual") this.button(this.root, busy || "Chop note", "mod-cta", this.chop).disabled = Boolean(busy);
     if (status === "failed") this.button(this.root, "Try again", "", () => this.current.retry());
+    this.drawResult(this.root, result);
+  }
+
+  // drawResult shows what the last chop did, with the way back. The same element stays on the page
+  // while the list is drawn again, so a screen reader says it once.
+  drawResult(parent, result) {
+    if (!result) {
+      this.result = null;
+      return;
+    }
+    if (!this.result || this.result.of !== result) {
+      const el = this.add(parent, "div", "slop-chop-result");
+      el.setAttribute("role", "status");
+      this.add(el, "p", "", result.message);
+      const row = this.add(el, "div", "slop-chop-result-buttons");
+      for (const [label, run] of Object.entries(result.does)) this.button(row, label, "slop-chop-link", run);
+      this.result = { of: result, el };
+    }
+    parent.append(this.result.el);
+  }
+
+  // turn starts the number on its way when there is a new score, if it is to move at all.
+  turn({ motion, score }) {
+    const to = score.value;
+    if (to === this.target) return;
+    const from = this.target === null ? to : this.valueNow();
+    const moves = this.target !== null && motion && motion !== this.spent && (to < from || motion.rise);
+    this.fall = moves ? { from, to, ms: motion.ms, glint: motion.glint, start: this.clock() } : null;
+    if (motion) this.spent = motion;
+    this.target = to;
+    if (this.fall) this.tick();
+  }
+
+  // clock returns the time that motion goes by.
+  clock() {
+    return this.root.ownerDocument.defaultView.performance.now();
+  }
+
+  // valueNow returns the score to show at this moment, quick to leave the old one and slow to settle.
+  valueNow() {
+    if (!this.fall) return this.target;
+    const { from, to, ms, start } = this.fall;
+    const part = Math.min(1, (this.clock() - start) / ms);
+    return part === 1 ? to : from + (to - from) * (1 - (1 - part) ** 3);
+  }
+
+  // tick moves the number and the meter a frame on, in whatever the panel shows now.
+  tick() {
+    const { fall } = this;
+    this.root.ownerDocument.defaultView.requestAnimationFrame(() => {
+      if (this.fall !== fall) return;
+      const value = this.valueNow();
+      this.set(value);
+      if (value === fall.to) this.fall = null;
+      else this.tick();
+    });
+  }
+
+  // set writes a score on the number, the meter, and the pill.
+  set(value) {
+    if (!this.dial) return;
+    const { number, meter, pill, words, running } = this.dial;
+    const shown = Math.round(value);
+    const band = bandOf(shown);
+    if (this.fall && this.fall.glint && this.fall.from >= CLEAN && this.target < CLEAN && band === "low") {
+      this.fall.glint = false;
+      this.glinted = this.clock();
+    }
+    number.textContent = String(shown);
+    pill.className = `slop-chop-band slop-chop-pill in-${band}`;
+    pill.textContent = band === bandOf(this.target) ? words : BANDS[band];
+    meter.set(value);
+    meter.el.classList.toggle("is-checking", running);
+    const since = this.clock() - this.glinted;
+    meter.el.classList.toggle("is-glinting", since < GLINT_MS);
+    meter.el.style.setProperty("--slop-chop-since", `${-Math.round(since)}ms`);
   }
 
   // drawNote draws the score and the list.
@@ -158,12 +248,12 @@ class Panel {
     if (short) {
       add(score, "span", "slop-chop-band", "Too short to score.");
     } else {
-      add(score, "span", "slop-chop-value", String(state.score.value));
-      add(score, "span", `slop-chop-band slop-chop-pill in-${bandOf(state.score.value)}`, band);
-    }
-    if (!short) {
-      const meter = new Meter(head, "panel").set(state.score.value).say(state.score.value, band);
-      meter.el.classList.toggle("is-checking", state.running);
+      this.turn(state);
+      const number = add(score, "span", "slop-chop-value");
+      const pill = add(score, "span", "");
+      const meter = new Meter(head, "panel").say(state.score.value, band);
+      this.dial = { number, meter, pill, words: band, running: state.running };
+      this.set(this.valueNow());
     }
     this.drawAbout(head, score);
     const line = add(head, "p", "slop-chop-count", `${tells} in ${plural(state.score.words, "word")}`);
@@ -174,7 +264,8 @@ class Panel {
     if (state.unknown) {
       add(head, "p", "slop-chop-count", `There is no preset named “${clip(state.unknown)}”, so this note uses your settings.`);
     }
-    this.drawChop(head, state.tells);
+    this.drawResult(head, state.result);
+    this.drawChop(head, state.tells, state.busy);
     const tidy = groups.find((g) => g.id === "tidy");
     if (count === 0 && !short) add(root, "p", "slop-chop-message", noTells(habits, tidy ? tidy.tells.length : 0));
     const text = state.text();
@@ -206,19 +297,20 @@ class Panel {
   }
 
   // drawChop adds the button that chops the note, with how many tells that fixes, and the one that
-  // shows the changes first. A note with only cleanup left has that counted.
-  drawChop(head, tells) {
+  // shows the changes first. A note with only cleanup left has that counted. busy is the label while
+  // a chop is under way.
+  drawChop(head, tells, busy) {
     const ready = tells.filter((t) => canFix(t.finding) && !t.finding.ignored);
     const count = ready.filter((t) => isTell(t.finding)).length;
     const tidy = ready.length - count;
-    const label = count > 0 ? `Chop ${count}` : tidy > 0 ? `Tidy ${tidy}` : "Chop note";
+    const label = busy ? busy : count > 0 ? `Chop ${count}` : tidy > 0 ? `Tidy ${tidy}` : "Chop note";
     const also = count > 0 && tidy > 0 ? `. Also tidies ${plural(tidy, "spot")}.` : "";
     const row = this.add(head, "div", "slop-chop-main");
     const button = this.button(row, label, "mod-cta", this.chop);
-    button.setAttribute("aria-label", ready.length > 0 ? `Chop note: ${label}${also}` : label);
+    button.setAttribute("aria-label", ready.length > 0 && !busy ? `Chop note: ${label}${also}` : label);
     const review = this.button(row, "Review", "", this.review);
     review.setAttribute("aria-label", "Review and chop note");
-    button.disabled = review.disabled = ready.length === 0;
+    button.disabled = review.disabled = Boolean(busy) || ready.length === 0;
   }
 
   // drawGroup adds one group. Cleanup and ignored tells stay closed until someone opens them.
@@ -408,4 +500,9 @@ async function openPanel({ workspace }) {
   await workspace.revealLeaf(leaf);
 }
 
-module.exports = { PANEL, PanelView, openPanel, sections };
+// panelShown reports whether the panel can be seen.
+function panelShown({ workspace }) {
+  return workspace.getLeavesOfType(PANEL).some(({ view }) => view.contentEl && view.contentEl.offsetParent !== null && view.contentEl.clientWidth > 0);
+}
+
+module.exports = { PANEL, PanelView, openPanel, panelShown, sections };

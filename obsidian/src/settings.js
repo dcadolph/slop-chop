@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = {
   underline: true,
   statusBar: true,
   alwaysReview: false,
+  showChop: true,
   excluded: [],
   welcomed: false,
   ignored: {},

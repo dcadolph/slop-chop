@@ -169,6 +169,22 @@ class Live {
     note.fullTimer = setTimeout(() => run(false), slow ? Math.max(PAUSE_MS, 2 * note.took) : delay);
   }
 
+  // adopt takes the engine's answer for the text a file has now, in place of a check. It is left out
+  // when nobody wants one, or when the note reads differently.
+  adopt(file, text, answer) {
+    const note = this.notes.get(file);
+    if (!note || this.engine.mode !== "worker" || this.scope.of(file).off || !this.wanted(note)) return;
+    const panes = [...note.views.keys()].filter((pane) => pane.state.doc.toString() === text);
+    if (panes.length === 0 || !note.doc || !note.doc.eq(panes[0].state.doc)) return;
+    this.stop(note);
+    note.error = null;
+    note.edited = null;
+    note.result = { score: answer.score, band: answer.band };
+    const findings = this.accept(file, text, answer.findings, false);
+    for (const pane of panes) showFindings(pane, findings);
+    this.onChange(note.key);
+  }
+
   // stop cancels what is planned for a note.
   stop(note) {
     clearTimeout(note.timer);

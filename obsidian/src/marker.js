@@ -46,12 +46,12 @@ class Marker {
   // fill sets the editor extension for the settings in force.
   fill() {
     const draw = this.plugin.settings.underline ? [marks.drawing(this.actions)] : [];
-    this.extension.splice(0, this.extension.length, marks.tracking(this.live), ...draw);
+    this.extension.splice(0, this.extension.length, marks.tracking(this.live), this.plugin.stage.extension, ...draw);
   }
 
   // sampleExtension returns marks for a text that is no note, shown whatever the settings say.
   sampleExtension() {
-    return [marks.tracking(this.live, true), marks.drawing(this.actions)];
+    return [marks.tracking(this.live, true), this.plugin.stage.extension, marks.drawing(this.actions)];
   }
 
   // refresh applies the underline setting to every open editor.
@@ -71,8 +71,11 @@ class Marker {
     }
     const file = fileOf(view.state);
     const text = view.state.doc.toString();
-    const changes = marks.fixTells(view, tells);
-    if (file) this.plugin.carryIgnored(file, text, changes);
+    const changes = marks.fixTells(view, tells, this.plugin.stage);
+    if (file) {
+      this.plugin.carryIgnored(file, text, changes);
+      this.plugin.current.ease(file);
+    }
     const missed = missedFixes(changes.length, tells.length);
     if (missed) new Notice(missed);
   }

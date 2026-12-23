@@ -52,4 +52,4 @@ function summarize({ tells, score, band }) {
   return { band: words, short: isShort(score.words), count, tells: plural(count, "tell"), ignored, habits };
 }
 
-module.exports = { habitsIn, isShort, summarize };
+module.exports = { BANDS, CLEAN, habitsIn, isShort, summarize };

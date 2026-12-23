@@ -116,6 +116,54 @@ label.slop-chop-change {
   border-radius: 2px;
 }
 
+/* The show of a chop. The old words lie over the new ones until the beat. */
+
+.slop-chop-tint.is-dropped {
+  animation: slop-chop-leave 0.15s forwards;
+}
+
+.slop-chop-tint.is-back {
+  animation: slop-chop-leave 0.6s ease-in forwards;
+}
+
+.slop-chop-struck {
+  animation: slop-chop-strike 0s ease-out both;
+  background-color: rgba(var(--color-orange-rgb), 0.15);
+  background-image: linear-gradient(var(--color-red), var(--color-red));
+  background-position: 0 58%;
+  background-repeat: no-repeat;
+  background-size: 0 2px;
+  border-radius: 2px;
+}
+
+/* The editor puts an empty image beside a widget, where a line could break that did not before. */
+.slop-chop-cover + .cm-widgetBuffer {
+  display: none;
+}
+
+.slop-chop-fresh {
+  background-color: rgba(var(--color-green-rgb), 0.2);
+  border-radius: 2px;
+}
+
+.slop-chop-fresh.is-leaving {
+  animation: slop-chop-leave 0.5s forwards;
+}
+
+@keyframes slop-chop-strike {
+  to {
+    background-size: 100% 2px;
+    color: var(--text-muted);
+    text-decoration-color: transparent;
+  }
+}
+
+@keyframes slop-chop-leave {
+  to {
+    background-color: transparent;
+  }
+}
+
 /* The popover. */
 
 .cm-tooltip.slop-chop-popover {
@@ -265,6 +313,31 @@ label.slop-chop-change {
   min-width: 3px;
 }
 
+/* One glint runs along the bar when a chop leaves the note clean. */
+.slop-chop-meter.is-glinting {
+  overflow: hidden;
+  position: relative;
+}
+
+.slop-chop-meter.is-glinting::after {
+  animation: slop-chop-glint 0.6s ease-in-out var(--slop-chop-since, 0s) both;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  content: "";
+  inset: 0 auto 0 0;
+  position: absolute;
+  width: 30%;
+}
+
+@keyframes slop-chop-glint {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(334%);
+  }
+}
+
 /* The panel. */
 
 .slop-chop-panel p {
@@ -329,6 +402,19 @@ label.slop-chop-change {
   min-height: 0;
   padding: 0;
   text-decoration: underline;
+}
+
+.slop-chop-result {
+  background-color: var(--background-secondary-alt);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-small);
+  padding: var(--size-4-2) var(--size-4-3);
+}
+
+.slop-chop-result-buttons {
+  display: flex;
+  gap: var(--size-4-3);
+  margin-top: var(--size-4-1);
 }
 
 .slop-chop-habit {
@@ -534,7 +620,7 @@ label.slop-chop-change {
 /* Room for three digits, so the bars line up down the page. */
 .slop-chop-scan-score {
   display: inline-block;
-  min-width: 3ch;
+  min-width: 3.2ch;
 }
 
 @media (hover: none) {
