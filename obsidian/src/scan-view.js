@@ -2,6 +2,7 @@
 "use strict";
 
 const { ItemView, Keymap, Notice } = require("obsidian");
+const { Meter } = require("./meter");
 const { maker } = require("./popover");
 
 // SCAN is the type the app knows the view by.
@@ -175,7 +176,10 @@ class ScanList {
     button.dataset.path = file.path;
     const at = file.path.lastIndexOf("/");
     if (at > 0) add(name, "span", "slop-chop-scan-folder", file.path.slice(0, at));
-    for (const n of [score, tells, words]) add(row, "td", "slop-chop-scan-number", number(n));
+    const scored = add(row, "td", "slop-chop-scan-number");
+    new Meter(scored, "row").set(score);
+    add(scored, "span", "slop-chop-scan-score", number(score));
+    for (const n of [tells, words]) add(row, "td", "slop-chop-scan-number", number(n));
     add(row, "td", "slop-chop-scan-date", this.dates.format(mtime));
     row.addEventListener("click", (event) => this.open(file, event));
   }

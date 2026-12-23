@@ -1,6 +1,7 @@
 /* The score in the status bar. */
 "use strict";
 
+const { Meter } = require("./meter");
 const { summarize } = require("./score");
 
 // StatusBar shows the score of the note in front, and opens the panel on a click.
@@ -41,7 +42,9 @@ class StatusBar {
     }
     const { band, short, count, tells, habits } = summarize(state);
     const said = count === 0 && habits.length > 0 ? "No tells, but some habits add to the score" : tells;
-    this.el.setText(short ? tells : `Slop ${state.score.value}`);
+    this.el.setText("");
+    if (!short) new Meter(this.el, "status").set(state.score.value);
+    this.el.append(short ? tells : `Slop ${state.score.value}`);
     this.el.setAttribute("aria-label", short ? `Too short to score. ${tells}.` : `${band}. ${said}.`);
     this.el.toggle(!short || count > 0);
   }

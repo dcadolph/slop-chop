@@ -3,6 +3,7 @@
 
 const { ItemView, setIcon } = require("obsidian");
 const { canFix, contextAfter, contextBefore, isTell, plural } = require("./chop");
+const { Meter, bandOf } = require("./meter");
 const { addChoices, fixable, maker } = require("./popover");
 const { summarize } = require("./score");
 const { INVISIBLE, clip, swap } = require("./tell");
@@ -158,7 +159,11 @@ class Panel {
       add(score, "span", "slop-chop-band", "Too short to score.");
     } else {
       add(score, "span", "slop-chop-value", String(state.score.value));
-      add(score, "span", "slop-chop-band", band);
+      add(score, "span", `slop-chop-band slop-chop-pill in-${bandOf(state.score.value)}`, band);
+    }
+    if (!short) {
+      const meter = new Meter(head, "panel").set(state.score.value).say(state.score.value, band);
+      meter.el.classList.toggle("is-checking", state.running);
     }
     this.drawAbout(head, score);
     const line = add(head, "p", "slop-chop-count", `${tells} in ${plural(state.score.words, "word")}`);

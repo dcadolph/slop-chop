@@ -193,6 +193,78 @@ label.slop-chop-change {
   outline: 2px solid var(--background-modifier-border-focus);
 }
 
+/* The meter. The gaps sit at 25 and 55, so the band shows without color. */
+
+.in-low {
+  --slop-chop-band: var(--color-green);
+  --slop-chop-band-rgb: var(--color-green-rgb);
+}
+
+.in-mid {
+  --slop-chop-band: var(--color-orange);
+  --slop-chop-band-rgb: var(--color-orange-rgb);
+}
+
+.in-high {
+  --slop-chop-band: var(--color-red);
+  --slop-chop-band-rgb: var(--color-red-rgb);
+}
+
+.slop-chop-meter {
+  display: flex;
+  gap: 3px;
+  height: 8px;
+  width: 100%;
+}
+
+.slop-chop-meter.for-status,
+.slop-chop-meter.for-row {
+  display: inline-flex;
+  gap: 2px;
+  height: 4px;
+  margin-inline-end: var(--size-4-2);
+  vertical-align: middle;
+  width: 28px;
+}
+
+.slop-chop-meter.for-row {
+  height: 6px;
+  width: 56px;
+}
+
+.slop-chop-meter-part {
+  background-color: var(--background-modifier-border);
+  flex: 25 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.slop-chop-meter-part.is-low {
+  border-end-start-radius: 4px;
+  border-start-start-radius: 4px;
+}
+
+.slop-chop-meter-part.is-mid {
+  flex-grow: 30;
+}
+
+.slop-chop-meter-part.is-high {
+  border-end-end-radius: 4px;
+  border-start-end-radius: 4px;
+  flex-grow: 45;
+}
+
+.slop-chop-meter-fill {
+  background-color: var(--slop-chop-band);
+  display: block;
+  height: 100%;
+}
+
+/* A cap at the start says that zero is a result and not a missing one. */
+.slop-chop-meter.is-zero .is-low .slop-chop-meter-fill {
+  min-width: 3px;
+}
+
 /* The panel. */
 
 .slop-chop-panel p {
@@ -207,19 +279,20 @@ label.slop-chop-change {
 }
 
 .slop-chop-score {
-  align-items: baseline;
+  align-items: center;
   display: flex;
   gap: var(--size-4-2);
 }
 
 /* A quick check is over before the score would fade. */
-.slop-chop-score.is-checking {
+.slop-chop-score.is-checking,
+.slop-chop-meter.is-checking {
   opacity: 0.5;
   transition: opacity 0.2s 0.3s;
 }
 
 .slop-chop-value {
-  font-size: 2.5em;
+  font-size: 3.5em;
   font-variant-numeric: tabular-nums;
   font-weight: var(--font-semibold);
   line-height: 1;
@@ -229,8 +302,14 @@ label.slop-chop-change {
   font-size: var(--font-ui-medium);
 }
 
+.slop-chop-pill {
+  background-color: rgba(var(--slop-chop-band-rgb), 0.15);
+  border-radius: 1em;
+  line-height: var(--line-height-tight);
+  padding: 2px var(--size-4-2);
+}
+
 .slop-chop-panel .slop-chop-about {
-  align-self: center;
   margin-inline-start: auto;
 }
 
@@ -450,6 +529,12 @@ label.slop-chop-change {
 
 .slop-chop-scan-date {
   color: var(--text-muted);
+}
+
+/* Room for three digits, so the bars line up down the page. */
+.slop-chop-scan-score {
+  display: inline-block;
+  min-width: 3ch;
 }
 
 @media (hover: none) {
