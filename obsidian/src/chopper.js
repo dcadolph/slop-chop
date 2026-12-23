@@ -58,11 +58,16 @@ class Chopper {
   }
 
   // plan works out what a chop of text would change. edits are the changes to make, and whole says
-  // whether the engine has read the text they leave, with nothing in it ignored.
-  async plan(note, text, ranges) {
+  // whether the engine has read the text they leave, with nothing in it ignored. options go to the
+  // engine with the call.
+  async plan(note, text, ranges = null, options = {}) {
     const settings = await this.settings(note.file);
     const path = note.file && note.file.path;
-    const found = await this.engine.check(text, settings, { fix: true, ignored: this.ignores.locate(path, text) });
+    const found = await this.engine.check(text, settings, {
+      ...options,
+      fix: true,
+      ignored: this.ignores.locate(path, text),
+    });
     const { shown, ignored } = this.ignores.split(path, text, found.findings);
     const all = found.edits || [];
     const edits = all.filter((e) => (!ranges || within(ranges, e)) && !ignored.some((f) => touches(e, f)));
@@ -101,9 +106,18 @@ class Chopper {
     if (this.reviewing && this.reviewing.note.is(file)) this.reviewing.modal.refresh();
   }
 
-  // apply makes the ticked changes of a plan, all of them unless told, and shows the notice. It
-  // reports whether the note still read as planned.
-  async apply(note, plan, ticked = plan.edits.map(() => true)) {
+  // apply makes the ticked changes of a plan and shows the notice. It reports whether the note still
+  // read as planned.
+  async apply(note, plan, ticked) {
+    const made = await this.make(note, plan, ticked);
+    if (made) this.offer(note, made.chop, summary(made));
+    return Boolean(made);
+  }
+
+  // make makes the ticked changes of a plan, all of them unless told, and returns the chop with its
+  // counts and both scores. It returns null, with nothing changed, when the note no longer reads as
+  // planned.
+  async make(note, plan, ticked = plan.edits.map(() => true), options = {}) {
     const { edits, found, ranges, shown, text } = plan;
     const chosen = edits.filter((_, i) => ticked[i]);
     const declined = edits.filter((_, i) => !ticked[i]);
@@ -111,8 +125,10 @@ class Chopper {
     const ignored = this.ignores.moved(note.file && note.file.path, text, chop.changes());
     // A partial chop leaves a text the engine has not read yet.
     const after =
-      plan.whole && declined.length === 0 ? found.after : await this.engine.check(chop.text(), plan.settings, { ignored });
-    if (!(await note.apply(text, chop.changes()))) return false;
+      plan.whole && declined.length === 0
+        ? found.after
+        : await this.engine.check(chop.text(), plan.settings, { ...options, ignored });
+    if (!(await note.apply(text, chop.changes()))) return null;
     if (ignored.length > 0) this.ignores.add(note.file.path, chop.text(), ignored);
     const left = after.findings.filter((f) => !ignored.some((t) => t.rule === f.rule && t.start === f.start && t.end === f.end));
     const remaining = ranges ? inside(left, ranges.map((r) => chop.after(r))) : left;
@@ -121,14 +137,14 @@ class Chopper {
       const { from, to } = chop.after({ from: e.start, to: e.end });
       return { start: from, end: to };
     });
-    this.offer(note, chop, summary({
+    return {
+      chop,
       fixed: chop.fixed(shown),
       changed: chosen.length,
       left: remaining.filter((f) => isTell(f) && !settled.some((e) => touches(e, f))).length,
       before: found.score.value,
       after: after.score.value,
-    }));
-    return true;
+    };
   }
 
   // offer shows the notice of a chop. Its Undo works only while the note reads as the chop left
