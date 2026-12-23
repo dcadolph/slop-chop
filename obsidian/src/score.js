@@ -26,6 +26,17 @@ const HABITS = {
   cadence: "Most sentences run about the same length.",
 };
 
+// badPart returns the worst part of a note that reads clean but for that part, or null. Both bands are
+// the engine's.
+function badPart({ worst }, band) {
+  return band === "low" && worst && worst.band === "high" ? worst : null;
+}
+
+// partWords says how a bad part scores.
+function partWords(value) {
+  return `One part scores ${value}`;
+}
+
 // isShort reports whether a note has too few words for a score.
 function isShort(words) {
   return words < SHORT;
@@ -42,14 +53,15 @@ function habitsIn(score) {
 }
 
 // summarize returns the numbers of a note that is ready: its band in words, whether it is too short
-// to score, how many tells it has, as a number and in words, how many findings are ignored, and its
-// habits.
+// to score, how many tells it has, as a number and in words, how many findings are ignored, its habits,
+// and the one bad part of a note that is clean but for it.
 function summarize({ tells, score, band }) {
   const ignored = tells.filter((t) => t.finding.ignored).length;
   const count = tells.filter((t) => isTell(t.finding) && !t.finding.ignored).length;
   const habits = habitsIn(score);
-  const words = band === "high" && count === 0 && habits.length > 0 ? "Dense with habits" : BANDS[band];
-  return { band: words, short: isShort(score.words), count, tells: plural(count, "tell"), ignored, habits };
+  const part = badPart(score, band);
+  const words = part ? "Mostly clean" : band === "high" && count === 0 && habits.length > 0 ? "Dense with habits" : BANDS[band];
+  return { band: words, short: isShort(score.words), count, tells: plural(count, "tell"), ignored, habits, part };
 }
 
-module.exports = { BANDS, CLEAN, habitsIn, isShort, summarize };
+module.exports = { BANDS, CLEAN, badPart, habitsIn, isShort, partWords, summarize };

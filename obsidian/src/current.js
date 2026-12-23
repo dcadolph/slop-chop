@@ -224,6 +224,7 @@ class Current {
       linked: now(actions.linked),
       canIgnore: true,
       jump: now(marks.jumpTo),
+      showPart: ({ offset, length }) => this.plugin.stage.point(cm, offset, offset + length),
       pick: (tell) => marks.pickTell(cm, tell),
       focus: () => cm.focus(),
     };
@@ -242,6 +243,7 @@ class Current {
       linked: (tell) => reading.linked(tell),
       canIgnore: true,
       jump: (tell) => reading.jump(tell),
+      showPart: ({ offset }) => reading.jump({ from: offset }),
       pick: () => {},
       focus: () => plugin.app.workspace.setActiveLeaf(reading.view.leaf, { focus: true }),
     };

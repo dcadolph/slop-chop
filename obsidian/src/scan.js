@@ -12,7 +12,7 @@ const { isShort, summarize } = require("./score");
 const STORE = "scan.json";
 
 // FORMAT is the shape of the store. A store of another shape is not read.
-const FORMAT = 2;
+const FORMAT = 3;
 
 // TOO_LONG is the size in bytes past which a note is left out. One check cannot be broken off, and
 // the open note would wait on it for many seconds.
@@ -31,11 +31,11 @@ const SETTLE_MS = 2000;
 const NO_WORKER = "Scanning needs the engine to run in the background, and it could not start there.";
 
 // countsOf returns the numbers of a row from an answer of the engine and its findings, with ignored set
-// on the ones that are.
+// on the ones that are. worst is the score of the one bad part of a note that is clean but for it, or 0.
 function countsOf(findings, { score, band }) {
-  const { count } = summarize({ tells: findings.map((finding) => ({ finding })), score, band });
+  const { count, part } = summarize({ tells: findings.map((finding) => ({ finding })), score, band });
   const fixable = findings.filter((f) => isTell(f) && canFix(f) && !f.ignored).length;
-  return { score: score.value, fixable, tells: count, words: score.words };
+  return { score: score.value, fixable, tells: count, words: score.words, worst: part ? part.value : 0 };
 }
 
 // Scan holds the results for a vault and works through the notes that need one.
@@ -81,8 +81,8 @@ class Scan {
         const saved = JSON.parse(await adapter.read(this.path()));
         if (saved.format !== FORMAT) return;
         for (const [path, entry] of Object.entries(saved.notes)) {
-          const [mtime, sign, ignored, score, fixable, tells, words] = entry;
-          this.entries.set(path, { mtime, sign, ignored, score, fixable, tells, words });
+          const [mtime, sign, ignored, score, fixable, tells, words, worst] = entry;
+          this.entries.set(path, { mtime, sign, ignored, score, fixable, tells, words, worst });
         }
       } catch {
         this.entries.clear();
@@ -99,7 +99,7 @@ class Scan {
     this.writing = this.writing
       .then(() => {
         const notes = {};
-        for (const [path, e] of this.entries) notes[path] = [e.mtime, e.sign, e.ignored, e.score, e.fixable, e.tells, e.words];
+        for (const [path, e] of this.entries) notes[path] = [e.mtime, e.sign, e.ignored, e.score, e.fixable, e.tells, e.words, e.worst];
         return this.app.vault.adapter.write(this.path(), JSON.stringify({ format: FORMAT, notes }));
       })
       .catch(() => {});

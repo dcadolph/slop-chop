@@ -2,7 +2,7 @@
 "use strict";
 
 const { Meter } = require("./meter");
-const { summarize } = require("./score");
+const { partWords, summarize } = require("./score");
 
 // StatusBar shows the score of the note in front, and opens the panel on a click.
 class StatusBar {
@@ -40,14 +40,14 @@ class StatusBar {
       this.el.toggle(false);
       return;
     }
-    const { band, short, count, tells, habits } = summarize(state);
+    const { band, short, count, tells, habits, part } = summarize(state);
     const said = count === 0 && habits.length > 0 ? "No tells, but some habits add to the score" : tells;
     this.el.setText("");
     if (!short) new Meter(this.el, "status").set(state.score.value);
     const { fell } = state;
     const both = fell && fell.after === state.score.value ? `${fell.before} → ` : "";
     this.el.append(short ? tells : `Slop ${both}${state.score.value}`);
-    this.el.setAttribute("aria-label", short ? `Too short to score. ${tells}.` : `${band}. ${said}.`);
+    this.el.setAttribute("aria-label", short ? `Too short to score. ${tells}.` : `${band}. ${part ? `${partWords(part.value)}. ` : ""}${said}.`);
     this.el.toggle(!short || count > 0);
   }
 }

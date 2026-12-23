@@ -18,6 +18,11 @@ const GREEN_FADE_MS = 500;
 const BACK_MS = 600;
 const DROP_MS = 150;
 
+// POINT_MS is how long a part of a note stays tinted when it is pointed out, and POINT_ROOM how many
+// pixels are left above it.
+const POINT_MS = 2000;
+const POINT_ROOM = 40;
+
 // setTint puts the orange tint on ranges, with the class that says how it goes away.
 const setTint = StateEffect.define();
 
@@ -261,6 +266,16 @@ class Stage {
   wind(view, ranges) {
     this.finish();
     if (canShow(view)) this.lay(view, setTint.of({ ranges, look: "" }));
+  }
+
+  // point scrolls to a stretch of a note and tints it for a moment. The note may have become shorter
+  // since the stretch was found.
+  point(view, start, end) {
+    this.finish();
+    const { length } = view.state.doc;
+    const [from, to] = [Math.min(start, length), Math.min(end, length)];
+    view.dispatch({ effects: EditorView.scrollIntoView(from, { y: "start", yMargin: POINT_ROOM }) });
+    if (canShow(view)) this.lay(view, setTint.of({ ranges: [{ from, to }], look: "" }), POINT_MS);
   }
 
   // drop fades the tint of a chop that changed nothing.

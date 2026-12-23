@@ -5,6 +5,7 @@ const { ItemView, Keymap, Notice } = require("obsidian");
 const { CHOPPED } = require("./batch");
 const { Meter } = require("./meter");
 const { maker } = require("./popover");
+const { partWords } = require("./score");
 
 // SCAN is the type the app knows the view by.
 const SCAN = "slop-chop-scan";
@@ -72,6 +73,8 @@ class ScanRow {
     this.meter = new Meter(scored, "row");
     this.was = add(scored, "span", "slop-chop-scan-was");
     this.score = add(scored, "span", "slop-chop-scan-score");
+    this.part = add(scored, "span", "slop-chop-scan-part");
+    this.part.setAttribute("role", "img");
     this.numbers = COLUMNS.slice(2, 5).map(() => add(this.el, "td", "slop-chop-scan-number"));
     this.date = add(this.el, "td", "slop-chop-scan-date");
     this.el.addEventListener("click", (event) => on.open(this.file, event));
@@ -80,13 +83,15 @@ class ScanRow {
   }
 
   // update writes the numbers of the note. moves reports whether its score may fall to a new one.
-  update({ file, score, fixable, tells, words, mtime }, date, moves) {
+  update({ file, score, fixable, tells, words, worst, mtime }, date, moves) {
     this.file = file;
     this.button.textContent = file.basename;
     this.box.setAttribute("aria-label", `Pick ${file.basename}`);
     this.folder.textContent = file.path.slice(0, Math.max(0, file.path.lastIndexOf("/")));
     [fixable, tells, words].forEach((n, i) => (this.numbers[i].textContent = number(n)));
     this.date.textContent = date(mtime);
+    this.part.classList.toggle("is-shown", worst > 0);
+    this.part.setAttribute("aria-label", worst > 0 ? partWords(worst) : "");
     if (score === this.target) return;
     const from = this.target === null ? score : this.valueNow();
     this.target = score;

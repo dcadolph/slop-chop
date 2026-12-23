@@ -754,6 +754,22 @@ label.slop-chop-change {
 }
 
 /* What a chop did to a note. The room for it is there from the start of the run, so nothing shifts. */
+/* The mark of a clean note with one bad part. Its room is kept in every row, so the scores line up. */
+.slop-chop-scan-part {
+  background-color: var(--color-red);
+  border-radius: 50%;
+  display: inline-block;
+  height: 6px;
+  margin-inline-start: 4px;
+  vertical-align: middle;
+  visibility: hidden;
+  width: 6px;
+}
+
+.slop-chop-scan-part.is-shown {
+  visibility: visible;
+}
+
 .slop-chop-scan-was {
   color: var(--text-muted);
 }

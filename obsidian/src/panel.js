@@ -5,7 +5,7 @@ const { ItemView, setIcon } = require("obsidian");
 const { canFix, contextAfter, contextBefore, isTell, plural } = require("./chop");
 const { Meter, bandOf } = require("./meter");
 const { addChoices, fixable, maker } = require("./popover");
-const { BANDS, CLEAN, summarize } = require("./score");
+const { BANDS, CLEAN, partWords, summarize } = require("./score");
 const { INVISIBLE, clip, swap } = require("./tell");
 
 // PANEL is the type the app knows the view by.
@@ -212,13 +212,14 @@ class Panel {
     parent.append(this.result.el);
   }
 
-  // turn starts the number on its way when there is a new score, if it is to move at all.
-  turn({ motion, score }) {
+  // turn starts the number on its way when there is a new score, if it is to move at all. A note with a
+  // bad part left in it gets no glint.
+  turn({ motion, score }, part) {
     const to = score.value;
     if (to === this.target) return;
     const from = this.target === null ? to : this.valueNow();
     const moves = this.target !== null && motion && motion !== this.spent && (to < from || motion.rise);
-    this.fall = moves ? { from, to, ms: motion.ms, glint: motion.glint, start: this.clock() } : null;
+    this.fall = moves ? { from, to, ms: motion.ms, glint: motion.glint && !part, start: this.clock() } : null;
     if (motion) this.spent = motion;
     this.target = to;
     if (this.fall) this.tick();
@@ -273,18 +274,22 @@ class Panel {
   drawNote(state) {
     const { add, root } = this;
     const groups = sections(state.tells);
-    const { band, short, count, tells, ignored, habits } = summarize(state);
+    const { band, short, count, tells, ignored, habits, part } = summarize(state);
     const head = add(root, "div", "slop-chop-head");
     const score = add(head, "div", state.running ? "slop-chop-score is-checking" : "slop-chop-score");
     if (short) {
       add(score, "span", "slop-chop-band", "Too short to score.");
     } else {
-      this.turn(state);
+      this.turn(state, part);
       const number = add(score, "span", "slop-chop-value");
       const pill = add(score, "span", "");
       const meter = new Meter(head, "panel").say(state.score.value, band);
       this.dial = { number, meter, pill, words: band, running: state.running };
       this.set(this.valueNow());
+    }
+    if (part) {
+      const says = add(head, "p", "slop-chop-count", `${partWords(part.value)}. `);
+      this.button(says, "Show it", "slop-chop-link", () => this.actions.showPart(part));
     }
     this.drawAbout(head, score);
     const line = add(head, "p", "slop-chop-count", `${tells} in ${plural(state.score.words, "word")}`);
