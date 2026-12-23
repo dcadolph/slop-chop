@@ -1,8 +1,8 @@
 /* slop-chop for Obsidian. Chops AI slop from a note or a selection with the same rules
    engine as slop-chop.com, shipped inside main.js as gzipped WebAssembly and run in the
-   app. No network: your text never leaves the vault. Besides the notes you chop, it writes only its
-   own settings and scan results, in its own folder. This file is
-   the plugin's entry; `make obsidian` generates engine/, the Go runtime and the engine
+   app. No network: your text never leaves the vault. Besides the notes you chop, it writes only in its
+   own folder: its settings, its scan results, and the words the last vault chop replaced, which are
+   kept for 7 days so it can be undone. This file is the plugin's entry; `make obsidian` generates engine/, the Go runtime and the engine
    payload as modules, and bundles it all into obsidian/dist/main.js, the file releases
    ship. */
 "use strict";
@@ -24,6 +24,7 @@ const { DEFAULT_SETTINGS, engineSettings } = require("./src/settings");
 const { SlopChopSettingTab } = require("./src/settings-tab");
 const { Stage } = require("./src/show");
 const { StatusBar } = require("./src/status-bar");
+const { VaultChop } = require("./src/vault-chop");
 const runtime = require("./engine/runtime");
 const packed = require("./engine/payload");
 
@@ -55,6 +56,7 @@ class SlopChopPlugin extends Plugin {
     this.registerView(PANEL, (leaf) => new PanelView(leaf, this));
     let engineName = "";
     this.scan = new Scan(this, () => (engineName ||= this.manifest.version + hash(packed)));
+    this.vault = new VaultChop(this);
     this.registerView(SCAN, (leaf) => new ScanView(leaf, this));
     // Phones have no status bar.
     if (!Platform.isMobile) {
@@ -66,6 +68,7 @@ class SlopChopPlugin extends Plugin {
       this.engine.start().then(() => this.welcome(Boolean(saved)), () => {});
       this.marker.live.start();
       this.current.update();
+      this.vault.load();
     });
 
     this.addRibbonIcon("scissors", "Open slop-chop panel", () => this.openPanel());
@@ -103,6 +106,15 @@ class SlopChopPlugin extends Plugin {
       },
     });
     this.addCommand({ id: "scan-vault", name: "Scan vault", callback: () => this.scanVault() });
+    this.addCommand({
+      id: "undo-vault-chop",
+      name: "Undo last vault chop",
+      checkCallback: (checking) => {
+        if (!this.vault.last.has() || this.vault.isBusy()) return false;
+        if (!checking) this.vault.showChanges();
+        return true;
+      },
+    });
     for (const command of this.marker.commands()) this.addCommand(command);
     this.addSettingTab(new SlopChopSettingTab(this.app, this));
 
@@ -114,6 +126,7 @@ class SlopChopPlugin extends Plugin {
         this.current.modified(file);
         this.scan.touch(file);
         this.chopper.moved(file);
+        this.vault.moved(file);
       }),
     );
     this.registerEvent(this.app.metadataCache.on("changed", () => this.rescope()));
@@ -121,6 +134,7 @@ class SlopChopPlugin extends Plugin {
       this.app.vault.on("rename", (file, from) => {
         this.ignores.rename(from, file.path);
         this.scan.rename(from, file.path);
+        this.vault.last.rename(from, file.path);
         if (this.scope.rename(from, file.path)) this.saveData(this.settings);
         this.rescope();
       }),
@@ -129,6 +143,7 @@ class SlopChopPlugin extends Plugin {
       this.app.vault.on("delete", (file) => {
         this.ignores.forget(file.path);
         this.scan.forget(file.path);
+        this.vault.last.remove(file.path).then(() => this.vault.notify());
       }),
     );
     this.registerEvent(
@@ -146,6 +161,7 @@ class SlopChopPlugin extends Plugin {
       this.app.workspace.on("editor-change", (editor, owner) => {
         if (this.chopper.watching(owner.file)) this.chopper.changed(owner.file, editor.getValue());
         this.chopper.moved(owner.file);
+        if (owner.file) this.vault.moved(owner.file);
       }),
     );
   }
@@ -153,6 +169,7 @@ class SlopChopPlugin extends Plugin {
   // onunload stops the engine and its worker.
   onunload() {
     this.stage.close();
+    this.vault.close();
     this.scan.close();
     this.current.close();
     this.marker.live.close();
@@ -195,6 +212,13 @@ class SlopChopPlugin extends Plugin {
   // scanVault shows the results of the vault and starts a scan.
   async scanVault() {
     await openScan(this.app);
+    await this.startScan();
+  }
+
+  // startScan starts a scan, which clears the result of a vault chop. It waits for none that is running.
+  async startScan() {
+    if (this.vault.isBusy()) return;
+    this.vault.finish();
     await this.scan.start();
   }
 

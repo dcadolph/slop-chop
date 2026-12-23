@@ -38,12 +38,12 @@ function load(t, files, paths = Object.keys(files)) {
 // states returns the state of each note.
 const states = (batch) => batch.items.map((item) => item.state);
 
-test("a batch changes nothing until told, then chops and takes it all back", async (t) => {
+test("a batch changes nothing until told, and then chops", async (t) => {
   const files = { "a.md": SLOP, "b.md": CLEAN, "c.md": OTHER };
   const { app, batch, calls } = load(t, files);
   const steps = [];
-  assert.strictEqual(await batch.plan((done, total) => steps.push(`${done}/${total}`)), true);
-  assert.deepStrictEqual(steps, ["1/3", "2/3", "3/3"]);
+  assert.strictEqual(await batch.plan((item, isDone) => isDone && steps.push(item.file.path)), true);
+  assert.deepStrictEqual(steps, ["a.md", "b.md", "c.md"]);
   assert.deepStrictEqual(states(batch), ["ready", "clean", "ready"]);
   assert.deepStrictEqual({ ...app.files }, files);
   await batch.make();
@@ -52,9 +52,6 @@ test("a batch changes nothing until told, then chops and takes it all back", asy
   assert.match(app.files["a.md"], /`delve` and \[\[robust\]\]/);
   assert.ok(batch.items[0].made.fixed >= 3);
   assert.ok(batch.items[0].made.after < batch.items[0].made.before);
-  await batch.undo();
-  assert.deepStrictEqual(states(batch), ["undone", "clean", "undone"]);
-  assert.deepStrictEqual({ ...app.files }, files);
   assert.ok(calls.every((c) => c.priority === 1), "a batch must wait for live checks");
 });
 
@@ -71,31 +68,48 @@ test("only the ticked changes are made, and a note with none is left out", async
   assert.strictEqual(app.files["c.md"], OTHER);
 });
 
-test("a note edited after the plan or after the chop is never written over", async (t) => {
+test("a note edited after the plan is never written over", async (t) => {
   const { app, batch } = load(t, { "a.md": SLOP, "c.md": OTHER });
   await batch.plan();
   app.files["a.md"] = SLOP + "New line.\n";
   await batch.make();
   assert.deepStrictEqual(states(batch), ["moved", "chopped"]);
   assert.strictEqual(app.files["a.md"], SLOP + "New line.\n");
-  const edited = app.files["c.md"] + "Mine.\n";
-  app.files["c.md"] = edited;
-  await batch.undo();
-  assert.deepStrictEqual(states(batch), ["moved", "moved"]);
-  assert.strictEqual(app.files["c.md"], edited);
 });
 
-test("one note can be taken back by itself, and one undone in the editor counts as undone", async (t) => {
+test("a note that changes is planned again and keeps its choices, and one turned off is left out", async (t) => {
   const { app, batch } = load(t, { "a.md": SLOP, "c.md": OTHER });
   await batch.plan();
-  await batch.make();
-  const chopped = app.files["c.md"];
-  await batch.undo(undefined, [batch.items[0]]);
-  assert.strictEqual(app.files["a.md"], SLOP);
-  assert.strictEqual(app.files["c.md"], chopped);
-  app.files["c.md"] = OTHER;
-  await batch.undo();
-  assert.deepStrictEqual(states(batch), ["undone", "undone"]);
+  const [a, c] = batch.items;
+  a.ticked = a.ticked.map((_, i) => i !== 0);
+  const n = a.ticked.length;
+  app.files["a.md"] = `One more line, and we leverage it.\n${SLOP}`;
+  assert.strictEqual(batch.moved({ path: "a.md" }), true);
+  assert.strictEqual(batch.moved({ path: "z.md" }), false);
+  batch.isOff = (file) => file.path === "c.md";
+  c.state = "waiting";
+  await batch.plan();
+  assert.deepStrictEqual(states(batch), ["ready", "off"]);
+  assert.strictEqual(a.ticked.length, n + 1);
+  assert.deepStrictEqual(a.ticked.map((on, i) => (on ? -1 : i)).filter((i) => i >= 0), [1]);
+});
+
+test("the note someone looks at is planned first, and three failures in a row stop the work", async (t) => {
+  const files = Object.fromEntries([..."abcdef"].map((name) => [`${name}.md`, OTHER]));
+  const { app, batch } = load(t, files);
+  const order = [];
+  batch.prefer(batch.items[5]);
+  await batch.plan((item, isDone) => {
+    if (isDone) order.push(item.file.path);
+    if (order.length === 1) batch.prefer(batch.items[2]);
+  });
+  assert.deepStrictEqual(order, ["f.md", "c.md", "a.md", "b.md", "d.md", "e.md"]);
+  app.vault.process = async () => {
+    throw new Error("the disk is full");
+  };
+  assert.strictEqual(await batch.make(), false);
+  assert.deepStrictEqual(states(batch), ["failed", "failed", "failed", "ready", "ready", "ready"]);
+  assert.strictEqual(batch.problem, "the disk is full");
 });
 
 test("a note open in an editor is chopped there, in one undo step", async (t) => {
@@ -106,7 +120,7 @@ test("a note open in an editor is chopped there, in one undo step", async (t) =>
   await batch.make();
   assert.strictEqual(editor.dispatched.length, 1);
   assert.strictEqual(app.files["a.md"], SLOP, "the app saves an open note itself");
-  await batch.undo();
+  editor.undo();
   assert.strictEqual(editor.getValue(), SLOP);
 });
 

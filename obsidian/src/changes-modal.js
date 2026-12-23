@@ -17,6 +17,21 @@ function addChange(parent, change) {
   text.createSpan({ text: change.right });
 }
 
+// addTick adds a change with a checkbox to a list and returns the box. set hears each click.
+function addTick(list, change, isOn, set) {
+  const row = list.createEl("li").createEl("label", { cls: "slop-chop-change" });
+  const box = row.createEl("input", { attr: { type: "checkbox" } });
+  const paint = () => row.classList.toggle("is-put-back", !box.checked);
+  box.checked = isOn;
+  paint();
+  box.addEventListener("change", () => {
+    paint();
+    set(box.checked);
+  });
+  addChange(row, change);
+  return box;
+}
+
 // ChangesModal lists each change with a button to put it back. putBack takes a change's index
 // and resolves with whether the note let it.
 class ChangesModal extends Modal {
@@ -66,4 +81,4 @@ class ChangesModal extends Modal {
   }
 }
 
-module.exports = { ChangesModal, addChange };
+module.exports = { ChangesModal, addChange, addTick };

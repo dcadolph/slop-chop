@@ -630,11 +630,12 @@ label.slop-chop-change {
   font-weight: var(--font-semibold);
   position: sticky;
   text-align: end;
-  top: calc(-1 * var(--size-4-4));
+  top: calc(var(--slop-chop-bar, 0px) - var(--size-4-4));
   white-space: nowrap;
+  z-index: 1;
 }
 
-.slop-chop-scan-table th:first-child {
+.slop-chop-scan-table th:nth-child(2) {
   text-align: start;
 }
 
@@ -688,6 +689,269 @@ label.slop-chop-change {
 
 .slop-chop-scan-date {
   color: var(--text-muted);
+}
+
+/* The checkbox takes clicks a little around it, so a near miss does not open the note. */
+.slop-chop-scan-table .slop-chop-scan-pick {
+  padding: 0;
+  width: 1px;
+}
+
+.slop-chop-scan-pick label {
+  cursor: default;
+  display: flex;
+  padding: var(--size-4-2);
+}
+
+.slop-chop-scan-pick input[type="checkbox"] {
+  margin: 0;
+}
+
+.slop-chop-scan-pick input[type="checkbox"]:disabled {
+  visibility: hidden;
+}
+
+.slop-chop-scan-table tbody tr.is-picked {
+  background-color: color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+}
+
+.slop-chop-scan-note .slop-chop-problem {
+  display: block;
+}
+
+.slop-chop-scan-folder:empty {
+  display: none;
+}
+
+/* The app draws its own checkboxes and has no look for one that is ticked in part. */
+.slop-chop-pick input[type="checkbox"]:indeterminate,
+.slop-chop-scan-pick input[type="checkbox"]:indeterminate {
+  background: linear-gradient(var(--interactive-accent), var(--interactive-accent)) center / 8px 2px no-repeat;
+  border-color: var(--interactive-accent);
+}
+
+/* What a chop did to a note. The room for it is there from the start of the run, so nothing shifts. */
+.slop-chop-scan-was {
+  color: var(--text-muted);
+}
+
+.slop-chop-scan-table.is-held .slop-chop-scan-was {
+  display: inline-block;
+  min-width: 6ch;
+}
+
+/* The bar over the list: what is picked, the run, its result, and the way back. */
+.slop-chop-vault-bar {
+  align-items: center;
+  background-color: var(--background-primary);
+  border-bottom: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  gap: var(--size-4-2) var(--size-4-3);
+  justify-content: space-between;
+  padding: var(--size-4-2);
+  position: sticky;
+  top: calc(-1 * var(--size-4-4));
+  z-index: 2;
+}
+
+.slop-chop-vault-bar[hidden] {
+  display: none;
+}
+
+.slop-chop-vault-says {
+  flex: 1 1 16em;
+}
+
+.slop-chop-vault-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+/* The two-sided windows of a vault chop. */
+.slop-chop-vault-window {
+  height: min(85vh, 760px);
+  max-width: 94vw;
+  width: 1040px;
+}
+
+.slop-chop-vault-window .slop-chop-changes {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.slop-chop-sides {
+  border-top: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.slop-chop-changes ul.slop-chop-notes {
+  border-inline-end: 1px solid var(--background-modifier-border);
+  flex: 0 0 300px;
+  overflow-y: auto;
+  padding: var(--size-4-2) var(--size-4-2) var(--size-4-2) 0;
+}
+
+.slop-chop-note-changes {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--size-4-3);
+}
+
+.slop-chop-pick {
+  align-items: center;
+  border-radius: var(--radius-s);
+  display: flex;
+  gap: var(--size-4-2);
+  padding: var(--size-4-1) var(--size-4-2);
+}
+
+.slop-chop-pick:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.slop-chop-pick.is-at {
+  background-color: var(--background-modifier-active-hover);
+}
+
+.slop-chop-pick input[type="checkbox"] {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.slop-chop-pick input[type="checkbox"]:disabled {
+  visibility: hidden;
+}
+
+.slop-chop-pick button.slop-chop-pick-name {
+  align-items: flex-start;
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+}
+
+.slop-chop-pick button.slop-chop-pick-name:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.slop-chop-pick-title {
+  overflow-wrap: anywhere;
+}
+
+/* The dot of a note that has not been looked at. */
+.slop-chop-pick.is-new .slop-chop-pick-title::after {
+  background-color: var(--interactive-accent);
+  border-radius: 50%;
+  content: "";
+  display: inline-block;
+  height: 6px;
+  margin-inline-start: var(--size-4-2);
+  vertical-align: middle;
+  width: 6px;
+}
+
+.slop-chop-pick-detail,
+.slop-chop-pick-score,
+.slop-chop-change-about {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.slop-chop-pick-score {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.slop-chop-pick.is-out .slop-chop-pick-title,
+.slop-chop-pick.is-out .slop-chop-pick-score {
+  opacity: 0.6;
+}
+
+.slop-chop-change-about {
+  flex-shrink: 0;
+}
+
+.slop-chop-note-head {
+  align-items: center;
+  display: flex;
+  gap: var(--size-4-3);
+  padding-bottom: var(--size-4-3);
+}
+
+.slop-chop-note-head > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.slop-chop-note-name {
+  font-weight: var(--font-semibold);
+  overflow-wrap: anywhere;
+}
+
+.slop-chop-vault-foot {
+  align-items: center;
+  border-top: 1px solid var(--background-modifier-border);
+  display: flex;
+  gap: var(--size-4-4);
+  justify-content: flex-end;
+  padding-top: var(--size-4-3);
+}
+
+.slop-chop-kept {
+  color: var(--text-muted);
+  flex: 1 1 0;
+  font-size: var(--font-ui-smaller);
+  margin: 0;
+}
+
+.slop-chop-go {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  gap: var(--size-4-3);
+}
+
+.slop-chop-unseen {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+@media (max-width: 700px) {
+  .slop-chop-sides,
+  .slop-chop-vault-foot {
+    flex-direction: column;
+  }
+
+  .slop-chop-changes ul.slop-chop-notes {
+    border-block-end: 1px solid var(--background-modifier-border);
+    border-inline-end: 0;
+    flex: 0 1 38%;
+  }
+
+  .slop-chop-vault-foot {
+    align-items: stretch;
+  }
+
+  .slop-chop-kept {
+    flex: none;
+  }
 }
 
 /* Room for three digits, so the bars line up down the page. */

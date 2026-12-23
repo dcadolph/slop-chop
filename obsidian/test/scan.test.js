@@ -65,7 +65,7 @@ test("a scan ranks the notes, leaves out short ones, and changes none", async (t
   assert.deepStrictEqual(names(root), ["work/bad.md", "work/old/some.md", "clean.md"]);
   assert.strictEqual(line(root), "3 notes. 1 under 25 words is left out.");
   assert.deepStrictEqual({ ...vault.app.files }, VAULT);
-  const cells = root.all("tbody tr")[0].all("td").map((td) => td.textContent);
+  const cells = root.all("tbody tr")[0].all("td").slice(1).map((td) => td.textContent);
   const { score, findings } = await vault.plugin.engine.check(VAULT["work/bad.md"], await vault.plugin.engineSettings());
   assert.strictEqual(cells[1], String(score.value));
   const tells = findings.filter((f) => f.weight > 0);
@@ -183,7 +183,7 @@ test("ignoring a tell drops the saved result, and the row follows", async (t) =>
   const { findings } = await plugin.engine.check(text, await plugin.engineSettings());
   read.length = 0;
   plugin.ignore(file, text, findings.filter((f) => f.match === "delve"));
-  const tells = () => root.all("tbody tr").find((tr) => tr.textContent.startsWith("some")).all("td")[3].textContent;
+  const tells = () => root.all("tbody tr").find((tr) => tr.textContent.startsWith("some")).all("td")[4].textContent;
   assert.strictEqual(tells(), "1");
   await until(() => tells() === "0", "the row to follow");
   assert.strictEqual(read.length, 1);
@@ -225,7 +225,7 @@ test("Can fix leaves out headings, tells that need the writer, and ignored ones"
   const vault = await load(t, { "a.md": text });
   const root = await scan(vault);
   const { plugin, app } = vault;
-  const count = () => root.querySelector("tbody tr").all("td").slice(2, 4).map((td) => Number(td.textContent));
+  const count = () => root.querySelector("tbody tr").all("td").slice(3, 5).map((td) => Number(td.textContent));
   const { findings } = await plugin.engine.check(text, await plugin.engineSettings());
   const tells = findings.filter((f) => f.weight > 0);
   assert.ok(tells.some((f) => f.heading) && tells.some((f) => f.replacement === undefined));

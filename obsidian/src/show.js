@@ -174,6 +174,17 @@ function plain(was, now) {
   return [was, now].every((text) => text === "" || (text.trim() !== "" && !INVISIBLE.test(text)));
 }
 
+// landing returns where the new text of each change will stand once they are all made.
+function landing(view, changes) {
+  let shift = 0;
+  return changes.map(({ from, to, insert }) => {
+    const { length } = view.state.toText(insert);
+    const range = { from: from + shift, to: from + shift + length };
+    shift += length - (to - from);
+    return range;
+  });
+}
+
 // onScreen returns a function that reports whether the text at a place can be seen now. A table drawn
 // by the app has no text of its own there.
 function onScreen(view) {
@@ -292,15 +303,16 @@ class Stage {
   back(view, changes) {
     this.finish();
     if (!canShow(view)) return [];
-    let shift = 0;
-    const ranges = changes.map(({ from, to, insert }) => {
-      const { length } = view.state.toText(insert);
-      const range = { from: from + shift, to: from + shift + length };
-      shift += length - (to - from);
-      return range;
-    });
     this.after(view, BACK_MS, clear.of(null));
-    return [clear.of(null), setTint.of({ ranges, look: this.movesIn(view) ? "is-back" : "" })];
+    return [clear.of(null), setTint.of({ ranges: landing(view, changes), look: this.movesIn(view) ? "is-back" : "" })];
+  }
+
+  // freshen returns the effect that gives new words the green tint and strikes nothing, or none.
+  freshen(view, changes) {
+    this.finish();
+    if (!canShow(view)) return [];
+    this.settle(view, CHOP.stay);
+    return [setCovers.of({ covers: [], bare: landing(view, changes).filter((_, i) => changes[i].insert.trim() !== "") })];
   }
 
   // settle takes the green tint off again after a while.

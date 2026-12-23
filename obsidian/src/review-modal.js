@@ -2,7 +2,7 @@
 "use strict";
 
 const { Modal } = require("obsidian");
-const { addChange } = require("./changes-modal");
+const { addTick } = require("./changes-modal");
 const { Chop, carryTicks, plural } = require("./chop");
 
 // ReviewModal lists each change with a checkbox. apply takes the plan, which of its changes are
@@ -54,17 +54,10 @@ class ReviewModal extends Modal {
 
   // addRow adds one change and returns its checkbox.
   addRow(change, index) {
-    const row = this.list.createEl("li").createEl("label", { cls: "slop-chop-change" });
-    const box = row.createEl("input", { attr: { type: "checkbox" } });
-    box.checked = this.ticked[index];
-    row.classList.toggle("is-put-back", !box.checked);
-    box.addEventListener("change", () => {
-      this.ticked[index] = box.checked;
-      row.classList.toggle("is-put-back", !box.checked);
+    return addTick(this.list, change, this.ticked[index], (on) => {
+      this.ticked[index] = on;
       this.count();
     });
-    addChange(row, change);
-    return box;
   }
 
   // count writes how many changes are ticked on the button.

@@ -67,6 +67,17 @@ panel does the same.
 Ranks the notes of the vault by score in a tab of its own, and changes none of them.
 A row opens its note. The results are saved, so the next scan reads only the notes that changed.
 
+### Chop many notes
+
+Pick up to 25 notes in the scan, by hand or with **Pick worst 10**, and choose **Review and chop**.
+A window lists every change in every note with a checkbox, and nothing changes before you press its
+button. A note that changed since the review is left alone.
+
+**Undo all** puts back every note that was not edited since, and **Show changes** puts back one note
+or one change. Both work for 7 days or until your next vault chop, also after a restart, and
+**Undo last vault chop** is a command too. For that long the plugin keeps the replaced words, with a
+few words on each side, in `last-chop.json` in its own folder in the vault. **Forget it** deletes them.
+
 ### What a chop leaves alone
 
 A chop changes only the words it fixes, in one undo step. The notice says how many tells it

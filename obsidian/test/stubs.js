@@ -378,6 +378,7 @@ const obsidian = {
       this.keys = {};
       this.scope = { register: (mods, key, fn) => (this.keys[[...mods, key].join("+")] = fn) };
       this.contentEl = document.createElement("div");
+      this.modalEl = this.contentEl;
     }
     setTitle() {}
     open() {

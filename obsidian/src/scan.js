@@ -62,10 +62,14 @@ class Scan {
     this.closed = false;
   }
 
-  // path returns where the results are kept.
-  path() {
+  // folder returns the folder of the plugin, and path where the results are kept in it.
+  folder() {
     const { manifest } = this.plugin;
-    return `${manifest.dir || `${this.app.vault.configDir}/plugins/${manifest.id}`}/${STORE}`;
+    return manifest.dir || `${this.app.vault.configDir}/plugins/${manifest.id}`;
+  }
+
+  path() {
+    return `${this.folder()}/${STORE}`;
   }
 
   // load reads the saved results, once. A store that is missing or cannot be read is an empty one.
@@ -265,10 +269,30 @@ class Scan {
     return true;
   }
 
+  // adopt takes the engine's answer for a note that was just changed, in place of a check.
+  adopt(file, settings, text, answer) {
+    const { ignores } = this.plugin;
+    const sign = hash(this.engineName() + JSON.stringify(settings));
+    const counts = countsOf(ignores.mark(file.path, text, answer.findings), answer);
+    this.entries.set(file.path, { mtime: file.stat.mtime, sign, ignored: this.ignoredIn(file), ...counts });
+    this.unsaved++;
+  }
+
+  // held returns the result of a note if it still holds, and restore puts it back for a note that reads
+  // as it did then.
+  held(file) {
+    return this.isFresh(file, this.signer()) ? this.entries.get(file.path) : null;
+  }
+
+  restore(file, entry) {
+    this.entries.set(file.path, { ...entry, mtime: file.stat.mtime, ignored: this.ignoredIn(file) });
+    this.unsaved++;
+  }
+
   // state returns what there is to show: rows for the scored notes, highest first, how many notes were
   // left out as short, as long, or as failed, how many wait for a scan, and how many had one under other
-  // settings or rules.
-  state() {
+  // settings or rules. A note that keep picks has a row even when it is short.
+  state(keep = () => false) {
     const sign = this.signer();
     const out = { rows: [], short: 0, long: 0, failed: 0, waiting: 0, outdated: 0 };
     for (const file of this.notes()) {
@@ -279,7 +303,7 @@ class Scan {
       else {
         if (entry && !known) out.outdated++;
         else if (!this.isFresh(file, sign)) out.waiting++;
-        if (known && isShort(entry.words)) out.short++;
+        if (known && isShort(entry.words) && !keep(file.path)) out.short++;
         else if (known) out.rows.push({ file, ...entry });
       }
     }

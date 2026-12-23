@@ -136,6 +136,7 @@ class LastChop {
     Object.assign(this, { app, folder, chopper });
     this.at = 0;
     this.notes = new Map();
+    this.earlier = { at: 0, notes: new Map() };
     this.loading = null;
     this.working = Promise.resolve();
   }
@@ -177,27 +178,31 @@ class LastChop {
     return this.has() ? [...this.notes.keys()] : [];
   }
 
-  // begin replaces what is kept with the chops about to be made, a map of path to Chop. Nothing may be
-  // changed until it resolves. When it fails, what was kept before still is.
-  begin(chops) {
+  // begin replaces what is kept with the chops about to be made, a map of path to Chop, or with join adds
+  // them to it. Nothing may be changed until it resolves. When it fails, what was kept before still is.
+  begin(chops, join = false) {
     return this.alone(async () => {
       await this.load();
       const { at, notes } = this;
       this.at = Date.now();
-      this.notes = new Map([...chops].map(([path, chop]) => [path, recordOf(chop)]));
+      const records = [...chops].map(([path, chop]) => [path, recordOf(chop)]);
+      this.notes = new Map([...(join ? notes : []), ...records]);
       try {
         await this.write();
       } catch (err) {
         Object.assign(this, { at, notes });
         throw err;
       }
+      this.earlier = { at, notes };
     });
   }
 
-  // keep drops every note but the given ones, once it is known which were changed.
-  keep(paths) {
-    const kept = new Set(paths);
-    return this.drop((path) => !kept.has(path));
+  // revert keeps what was kept before the last begin, for a run that changed nothing.
+  revert() {
+    return this.alone(async () => {
+      Object.assign(this, this.earlier);
+      await this.save();
+    });
   }
 
   // drop forgets the notes a function picks.
@@ -338,4 +343,4 @@ class LastChop {
   }
 }
 
-module.exports = { CHOPPED, EDITED, FRESH, GONE, KEEP_MS, LastChop, STORE, UNDONE };
+module.exports = { AROUND, CHOPPED, EDITED, FRESH, GONE, KEEP_MS, LastChop, STORE, UNDONE };
