@@ -1010,6 +1010,8 @@
         prev = end;
       }
       marks.appendChild(document.createTextNode(dec.decode(bytes.subarray(prev))));
+      // The input scrolled to the end of a paste while the mirror was still short.
+      marks.scrollTop = input.scrollTop;
     }
 
     /* renderOutMarks paints what changed behind the output text, diffing token by
