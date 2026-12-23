@@ -413,7 +413,7 @@ Adds 8 buzzwords: `comprehensive analysis` `future research directions` `novel a
 | `whopping` | dropped |
 | `world-class` | `top` |
 
-#### Phrase swaps (52)
+#### Phrase swaps (53)
 
 | From | To |
 | ---- | -- |
@@ -440,6 +440,7 @@ Adds 8 buzzwords: `comprehensive analysis` `future research directions` `novel a
 | `empowered to` | `able to` |
 | `game changer` | `breakthrough` |
 | `game changers` | `breakthroughs` |
+| `groundbreaking new` | `new` |
 | `harness the power of` | `use` |
 | `harnesses the power of` | `uses` |
 | `harnessing the power of` | `using` |

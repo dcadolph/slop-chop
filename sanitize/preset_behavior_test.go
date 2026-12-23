@@ -27,6 +27,7 @@ func TestPresetBehavior(t *testing.T) {
 			In:     "This empowers teams to deep-dive into actionable insights.",
 			Want:   "This helps teams to dig into useful findings.",
 		},
+		{Preset: "cleaver", In: "A groundbreaking new way, and a groundbreaking plan.", Want: "A new way, and a new plan."},
 		{Preset: "cleaver", In: "In today's digital-first landscape, delve deeper.", Want: "Dig deeper."},
 		{Preset: "cleaver", In: "Leveraging it unlocks the full potential of the team.", Want: "Using it gets the most from the team."},
 		{Preset: "plain", In: "Add an additional step.", Want: "Add an extra step."},
