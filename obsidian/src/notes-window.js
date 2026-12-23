@@ -21,9 +21,9 @@ class NotesWindow extends Modal {
     modalEl.addClass("slop-chop-vault-window");
     contentEl.addClass("slop-chop-changes");
     this.status = contentEl.createEl("p", { cls: "slop-chop-status", attr: { role: "status" } });
-    const sides = contentEl.createDiv({ cls: "slop-chop-sides" });
-    const list = sides.createEl("ul", { cls: "slop-chop-notes", attr: { "aria-label": "Notes" } });
-    this.pane = sides.createDiv({ cls: "slop-chop-note-changes" });
+    this.sides = contentEl.createDiv({ cls: "slop-chop-sides" });
+    const list = this.sides.createEl("ul", { cls: "slop-chop-notes" });
+    this.pane = this.sides.createDiv({ cls: "slop-chop-note-changes" });
     this.rows = this.notes.map((note) => this.addNote(list, note));
     this.foot = contentEl.createDiv({ cls: "slop-chop-vault-foot" });
     contentEl.addEventListener("keydown", (event) => this.key(event));

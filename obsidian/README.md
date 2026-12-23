@@ -73,6 +73,9 @@ Pick up to 25 notes in the scan, by hand or with **Pick worst 10**, and choose *
 A window lists every change in every note with a checkbox, and nothing changes before you press its
 button. A note that changed since the review is left alone.
 
+**By change** lists each swap once, with how many places it is made in. Untick one to stop it in
+every note, or open it to see its places. Right opens a row and left closes it.
+
 **Undo all** puts back every note that was not edited since, and **Show changes** puts back one note
 or one change. Both work for 7 days or until your next vault chop, also after a restart, and
 **Undo last vault chop** is a command too. For that long the plugin keeps the replaced words, with a

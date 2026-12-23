@@ -725,6 +725,7 @@ label.slop-chop-change {
 
 /* The app draws its own checkboxes and has no look for one that is ticked in part. */
 .slop-chop-pick input[type="checkbox"]:indeterminate,
+.slop-chop-places input[type="checkbox"]:indeterminate,
 .slop-chop-scan-pick input[type="checkbox"]:indeterminate {
   background: linear-gradient(var(--interactive-accent), var(--interactive-accent)) center / 8px 2px no-repeat;
   border-color: var(--interactive-accent);
@@ -783,6 +784,80 @@ label.slop-chop-change {
   height: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+.slop-chop-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--size-4-4);
+}
+
+.slop-chop-tabs button.slop-chop-tab {
+  background: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--text-muted);
+  height: auto;
+  padding: var(--size-4-1) 0 var(--size-4-2);
+}
+
+.slop-chop-tabs button.slop-chop-tab:hover {
+  color: var(--text-normal);
+}
+
+.slop-chop-tabs button.slop-chop-tab[aria-selected="true"] {
+  border-bottom-color: var(--interactive-accent);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.slop-chop-tabs button.slop-chop-tab:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+/* The review by change. A row opens to show its places. */
+.slop-chop-by-change {
+  border-top: 1px solid var(--background-modifier-border);
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--size-4-2) 0;
+}
+
+.slop-chop-sides[hidden],
+.slop-chop-by-change[hidden] {
+  display: none;
+}
+
+.slop-chop-pick.slop-chop-swap button.slop-chop-pick-name {
+  align-items: center;
+  flex-direction: row;
+  gap: var(--size-4-2);
+  justify-content: flex-start;
+}
+
+.slop-chop-swap button.slop-chop-pick-name::before {
+  border-block: 4px solid transparent;
+  border-inline-start: 5px solid var(--text-faint);
+  content: "";
+  flex-shrink: 0;
+}
+
+.slop-chop-swap button.slop-chop-pick-name[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.slop-chop-changes ul.slop-chop-places {
+  margin-inline-start: calc(var(--checkbox-size) + var(--size-4-4));
+  padding: 0 var(--size-4-2) var(--size-4-3) 0;
+}
+
+.slop-chop-places .slop-chop-change-about {
+  margin-inline-start: auto;
+  max-width: 30%;
+  overflow-wrap: anywhere;
+  text-align: end;
 }
 
 .slop-chop-sides {

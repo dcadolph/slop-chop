@@ -45,7 +45,7 @@ A chop changes only the words it fixes. It never touches code, properties, math,
 
 **Scan vault** ranks your notes by score, so you can see where to start. It reads your notes and changes none of them.
 
-Then pick the worst ones and choose **Review and chop**. You see every change in every note first, and nothing happens until you press the button. **Undo all** puts it all back, for 7 days or until your next vault chop, even after a restart. For that long the plugin keeps the replaced words in its own folder in your vault.
+Then pick the worst ones and choose **Review and chop**. You see every change in every note first, and nothing happens until you press the button. **By change** groups the same swap across all the notes, so one click stops a swap you do not want everywhere. **Undo all** puts it all back, for 7 days or until your next vault chop, even after a restart. For that long the plugin keeps the replaced words in its own folder in your vault.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/scan-dark.png">
