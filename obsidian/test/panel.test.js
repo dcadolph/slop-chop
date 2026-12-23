@@ -23,6 +23,33 @@ test("the panel scores the note and sorts its tells into groups in order", async
   assert.strictEqual(button(root, "Chop").textContent, "Chop 2");
 });
 
+test("a button that is pressed stays in place until its click has landed", async (t) => {
+  const { app, root } = await open(t, `${LONG}We utilize a robust plan.`);
+  await listed(root, 2);
+  const chop = button(root, "Chop");
+  const rest = () => new Promise((r) => setTimeout(r, 20));
+  const point = (el, name) => el.dispatchEvent(new window.Event(name, { bubbles: true }));
+  point(chop, "pointerdown");
+  // The press takes the keyboard from the note and makes the panel the active pane.
+  document.body.dispatchEvent(new window.Event("blur"));
+  app.trigger("active-leaf-change");
+  await rest();
+  assert.ok(chop.isConnected, "the button went away under the mouse");
+  point(chop, "pointerup");
+  assert.ok(chop.isConnected, "the button went away before its click");
+  await rest();
+  assert.ok(!chop.isConnected, "what was new never got drawn");
+  // A release outside of the panel ends it too.
+  const again = button(root, "Chop");
+  point(again, "pointerdown");
+  app.trigger("active-leaf-change");
+  await rest();
+  assert.ok(again.isConnected);
+  point(document.body, "pointerup");
+  await rest();
+  assert.ok(!again.isConnected);
+});
+
 test("Tidy up opens on a click, and invisible characters say what they are", async (t) => {
   const { root } = await open(t, `${LONG}It is a\u200b mat;  it is wet.\n`);
   const toggle = await until(() => button(root, "Tidy up"), "the group");

@@ -98,7 +98,10 @@ class Panel {
     this.dial = null;
     this.result = null;
     this.drawing = false;
+    this.letGo = null;
+    this.stale = false;
     root.classList.add("slop-chop-panel");
+    root.addEventListener("pointerdown", () => this.hold());
     root.addEventListener("keydown", (event) => this.key(event));
     root.addEventListener("focusin", (event) => this.focused(event.target));
     root.addEventListener("focusout", (event) => {
@@ -106,9 +109,37 @@ class Panel {
     });
   }
 
+  // refresh draws what is new, but not under a mouse button that is down. Pressing it makes the
+  // panel the active pane, which is news by itself, and a button that is drawn again before the
+  // mouse comes up gets no click.
+  refresh() {
+    if (this.letGo) this.stale = true;
+    else this.render();
+  }
+
+  // hold keeps the panel as it is until the mouse button is up and its click has landed.
+  hold() {
+    if (this.letGo) this.letGo();
+    const win = this.root.ownerDocument.defaultView;
+    const ends = ["pointerup", "pointercancel", "blur"];
+    // The note loses the keyboard at the press, and that blur passes by here too.
+    const end = (event) => {
+      if (event.type === "blur" && event.target !== win) return;
+      win.setTimeout(() => this.letGo === letGo && letGo(), 0);
+    };
+    const letGo = () => {
+      for (const name of ends) win.removeEventListener(name, end, true);
+      this.letGo = null;
+      if (this.stale) this.render();
+    };
+    for (const name of ends) win.addEventListener(name, end, true);
+    this.letGo = letGo;
+  }
+
   // render draws what there is to show now. The place in the list and the scroll stay put.
   render() {
     const { root } = this;
+    this.stale = false;
     const state = this.current.state();
     if (state.file !== this.file) {
       this.file = state.file;
@@ -448,6 +479,8 @@ class Panel {
   // close takes the tint out of the note.
   close() {
     this.pick(null);
+    this.stale = false;
+    if (this.letGo) this.letGo();
     this.root.replaceChildren();
   }
 }
@@ -479,7 +512,7 @@ class PanelView extends ItemView {
       review: () => this.plugin.chopNote(current.view, true),
       turnOn: () => this.plugin.setChecking(current.view.file, true),
     });
-    this.stop = current.listen(() => this.panel.render());
+    this.stop = current.listen(() => this.panel.refresh());
   }
 
   // onClose stops following the note.
