@@ -193,7 +193,12 @@ func preferFinding(cand, kept Finding) bool {
 
 // Fix returns the cleaned text along with the findings from the original. Rules that
 // only flag are reported but leave the text unchanged. Findings carry positions against
-// the original text, so they are gathered before the rewriting starts.
+// the original text.
+func (s *Sanitizer) Fix(text string) (string, []Finding) {
+	return s.rewrite(text), s.Check(text)
+}
+
+// rewrite returns the cleaned text.
 //
 // The order is tidy, then content swaps once, then tidy again. The leading tidy normalizes
 // spacing first, so a swap keyed on a single space still fires when the input had a run of
@@ -201,13 +206,11 @@ func preferFinding(cand, kept Finding) bool {
 // swap like "use" to "make use of" from feeding on its own output. The trailing tidy cleans
 // up after the swaps, which is also where article agreement is repaired once a swap has
 // flipped a leading sound. Because the swaps run once between two idempotent tidy passes,
-// Fix is idempotent on any profile whose swaps do not rewrite their own output.
-func (s *Sanitizer) Fix(text string) (string, []Finding) {
-	findings := s.Check(text)
+// it is idempotent on any profile whose swaps do not rewrite their own output.
+func (s *Sanitizer) rewrite(text string) string {
 	out := s.tidyFixpoint(text)
 	out = s.applyContentSwaps(out)
-	out = s.tidyFixpoint(out)
-	return out, findings
+	return s.tidyFixpoint(out)
 }
 
 // applyContentSwaps runs every content rewrite once, in order: character and phrase

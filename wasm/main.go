@@ -134,11 +134,11 @@ const maxEngines = 4
 // from JavaScript arrive one at a time, so nothing guards the map.
 //
 //nolint:gochecknoglobals // A small cache for the life of the page.
-var engines = make(map[string]*sanitize.Sanitizer, maxEngines)
+var engines = make(map[string]*sanitize.Reader, maxEngines)
 
 // engineFor returns the engine kept under key, or compiles the profile that build returns and
 // keeps it. A full cache is emptied first, since settings that changed do not come back.
-func engineFor(key string, build func() (sanitize.Profile, error)) (*sanitize.Sanitizer, error) {
+func engineFor(key string, build func() (sanitize.Profile, error)) (*sanitize.Reader, error) {
 	if s, ok := engines[key]; ok {
 		return s, nil
 	}
@@ -153,12 +153,13 @@ func engineFor(key string, build func() (sanitize.Profile, error)) (*sanitize.Sa
 	if len(engines) >= maxEngines {
 		clear(engines)
 	}
-	engines[key] = s
-	return s, nil
+	r := sanitize.NewReader(s)
+	engines[key] = r
+	return r, nil
 }
 
 // sanitizerFor returns the engine for a profile, reusing one already compiled from it.
-func sanitizerFor(p sanitize.Profile) (*sanitize.Sanitizer, error) {
+func sanitizerFor(p sanitize.Profile) (*sanitize.Reader, error) {
 	key, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
@@ -178,7 +179,7 @@ type checkSettings struct {
 }
 
 // engine returns the compiled engine for the settings.
-func (c checkSettings) engine() (*sanitize.Sanitizer, error) {
+func (c checkSettings) engine() (*sanitize.Reader, error) {
 	key, err := json.Marshal(c)
 	if err != nil {
 		return nil, err
@@ -211,7 +212,7 @@ type ignoredFinding struct {
 }
 
 // leaveOut scores the side of text again without the ignored findings, if it has any of them.
-func (c *checkSide) leaveOut(s *sanitize.Sanitizer, text string, ignored []ignoredFinding) {
+func (c *checkSide) leaveOut(s *sanitize.Reader, text string, ignored []ignoredFinding) {
 	kept := make([]sanitize.Finding, 0, len(c.Findings))
 	for _, f := range c.Findings {
 		if !slices.Contains(ignored, ignoredFinding{Rule: f.Rule, UTF16Span: f.UTF16Span}) {
@@ -272,7 +273,7 @@ type checkResult struct {
 
 // readSide builds the reading of text from its findings and its score. The voice words the reasons.
 func readSide(
-	s *sanitize.Sanitizer, voice sanitize.Voice, text string, found []sanitize.Finding, score sanitize.Score,
+	s *sanitize.Reader, voice sanitize.Voice, text string, found []sanitize.Finding, score sanitize.Score,
 ) (checkSide, error) {
 	spans, err := sanitize.UTF16Spans(text, found)
 	if err != nil {
@@ -331,7 +332,7 @@ func check(_ js.Value, args []js.Value) any {
 		side.leaveOut(s, req.Text, req.Ignored)
 		return marshal(checkResult{checkSide: side})
 	}
-	r := s.KeepHeadings().Review(req.Text)
+	r := s.ReviewBody(req.Text)
 	before, err := readSide(s, voice, req.Text, r.Findings, r.Score)
 	if err != nil {
 		return errJSON(err)
@@ -458,7 +459,7 @@ func editor(_ js.Value, args []js.Value) any {
 		return errJSON(err)
 	}
 	if req.As != "" {
-		findings, ok := source.CheckComments(s, req.As, req.Text)
+		findings, ok := source.CheckComments(s.Sanitizer, req.As, req.Text)
 		if err := sanitize.Locate(req.Text, findings); err != nil {
 			return errJSON(err)
 		}

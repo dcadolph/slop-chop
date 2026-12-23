@@ -18,18 +18,18 @@ type Review struct {
 // Review fixes text and scores both sides. It returns what Fix, Score, and Check return when
 // called in turn, and checks each side once rather than twice.
 func (s *Sanitizer) Review(text string) Review {
-	out, findings := s.Fix(text)
-	remaining := findings
-	if out != text {
-		remaining = s.Check(out)
+	return s.review(text, s.Read)
+}
+
+// review is Review with read as what checks and scores a text.
+func (s *Sanitizer) review(text string, read func(string) ([]Finding, Score)) Review {
+	r := Review{Output: s.rewrite(text)}
+	r.Findings, r.Score = read(text)
+	r.Remaining, r.ScoreAfter = r.Findings, r.Score
+	if r.Output != text {
+		r.Remaining, r.ScoreAfter = read(r.Output)
 	}
-	return Review{
-		Output:     out,
-		Findings:   findings,
-		Remaining:  remaining,
-		Score:      s.scoreFindings(text, findings),
-		ScoreAfter: s.scoreFindings(out, remaining),
-	}
+	return r
 }
 
 // Read checks text and scores it in one pass, returning what Check and Score return when called
