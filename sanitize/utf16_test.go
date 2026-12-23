@@ -85,3 +85,31 @@ func TestUTF16SpansErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestScoreInUTF16 checks that the worst window is cut from the UTF-16 form of a text as it is
+// from the bytes, and that the score it came from keeps its byte offsets.
+func TestScoreInUTF16(t *testing.T) {
+	t.Parallel()
+	s, err := New(DefaultProfile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Repeat("Zoë fed the 🐈 at noon. "+testPlain, 40) + strings.Repeat(testSlop, 8)
+	score := s.Score(text)
+	if score.Worst == nil {
+		t.Fatal("no worst window")
+	}
+	was := *score.Worst
+	got := score.InUTF16(text).Worst
+	units := utf16.Encode([]rune(text))
+	cut := string(utf16.Decode(units[got.Offset : got.Offset+got.Length]))
+	if want := text[was.Offset : was.Offset+was.Length]; cut != want {
+		t.Errorf("cut %.40q, want %.40q", cut, want)
+	}
+	if *score.Worst != was {
+		t.Errorf("the original moved to %+v from %+v", *score.Worst, was)
+	}
+	if one := s.Score(testSlop).InUTF16(testSlop); one.Worst != nil {
+		t.Errorf("a short text has a worst window: %+v", *one.Worst)
+	}
+}

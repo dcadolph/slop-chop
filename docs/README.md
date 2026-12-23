@@ -33,7 +33,8 @@ hide:
 <button id="sc-settings-btn" class="sc-iconbtn" type="button" aria-label="Settings" aria-expanded="false" aria-controls="sc-drawer"><span class="sc-bars" aria-hidden="true"></span><span class="sc-iconbtn-text">Settings</span></button>
 <div id="sc-score-pop" class="sc-score-pop" hidden>
 <div class="sc-score-pop-head"><strong>Slop score: <span id="sc-pop-value"></span> of 100</strong></div>
-<p class="sc-score-pop-what">The density of AI-writing tells, plus hedging, the on-the-one-hand register, short sentences that keep landing on a bare "that's", sentences that keep closing on an -ing clause, a comma in nearly every sentence, a sentence rhythm that never varies, and the evidence a long document accumulates that a rate on its own would dilute. Sentence patterns count double. High means many machine-writing patterns, not proof of authorship.</p>
+<p class="sc-score-pop-what">The density of AI-writing tells, plus hedging, the on-the-one-hand register, short sentences that keep landing on a bare "that's", sentences that keep closing on an -ing clause, a comma in nearly every sentence, a sentence rhythm that never varies, and the tells that pile up in one place, which a rate on its own would dilute. Sentence patterns count double. A long text is scored in parts of about 200 words, and the score is their average. High means many machine-writing patterns, not proof of authorship.</p>
+<p id="sc-pop-part" class="sc-score-pop-part" hidden><strong>Mostly clean.</strong> <span id="sc-pop-part-text"></span> <button id="sc-pop-part-show" type="button">Show it</button></p>
 <div class="sc-score-legend">
 <span><i class="dot low"></i>under 25 reads clean</span>
 <span><i class="dot mid"></i>25 to 54 mixed</span>

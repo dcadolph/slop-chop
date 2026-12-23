@@ -36,6 +36,20 @@ func UTF16Spans(text string, findings []Finding) ([]UTF16Span, error) {
 	return spans, nil
 }
 
+// InUTF16 returns the score of text with the place of its worst window counted in UTF-16 units
+// instead of bytes.
+func (s Score) InUTF16(text string) Score {
+	if s.Worst == nil {
+		return s
+	}
+	w := *s.Worst
+	end := w.Offset + w.Length
+	w.Length = UTF16Len(text[w.Offset:end])
+	w.Offset = UTF16Len(text[:w.Offset])
+	s.Worst = &w
+	return s
+}
+
 // ByteOffset returns the byte offset of a UTF-16 index of text. An index past the end gives the
 // end, and one inside a character gives the start of that character.
 func ByteOffset(text string, units int) int {

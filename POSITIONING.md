@@ -30,7 +30,7 @@ is unmeasured.
 
 **The engine is quiet on writing it has never seen.** 886 README files written before 2022,
 from abandoned repositories and from maintained ones read at their last pre-2022 commit,
-across seven language ecosystems: seven reach the reads-clean line, 0.8 percent. That is
+across seven language ecosystems: five reach the reads-clean line, 0.6 percent. That is
 the gate the GitHub Action applies by default. `check` fails a file on any single weighted
 tell, and 41.5 percent of the same files carry one, which is a strict linter's number and
 is stated as one. An earlier draw of 1270 reached zero, and the difference is the evidence

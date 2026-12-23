@@ -3,6 +3,7 @@ package sanitize
 import (
 	"math"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -12,7 +13,7 @@ import (
 // or a rule that carries weight. A CI gate set on a score holds only while this number
 // stays the same. docs/SCORING.md lists what moved at each revision, and the contract test
 // in this package fails when scores move without a bump.
-const ScoringVersion = 3
+const ScoringVersion = 4
 
 // Score is a lint result: how densely a text carries the patterns the active profile
 // lists, from 0 for none to 100 for saturated. It is not a reading on who wrote the text
@@ -26,8 +27,14 @@ const ScoringVersion = 3
 // never reads as slop for its curly quotes. Repeats of one rule count with halving
 // weight, so a poet's em-dashes or a writer's pet word read as a habit, while the same
 // density spread across distinct tells reads as a machine.
+//
+// A text of 300 words or more is scored in windows of about 200, and the value and its
+// signals are the means of the windows, weighted by their words. A long text is then rated
+// like a short one: a tell repeated on every page does not fade as the word count grows,
+// and a clean text does not climb because it is long.
 type Score struct {
-	// Value is the 0 to 100 lint score, the capped sum of the signals below.
+	// Value is the 0 to 100 lint score, the capped sum of the signals below. For a long
+	// text it is the mean over the windows.
 	Value int `json:"value"`
 	// ScoringVersion is the revision of the scoring rules that produced Value. Two scores
 	// compare only when it matches, since a revision exists to say that numbers moved.
@@ -88,8 +95,48 @@ type Score struct {
 	// Clauses is the points the clause habit added to Value: a comma in nearly every
 	// sentence, the register that qualifies everything and states nothing flat. It is
 	// scored by share rather than by the sentence, since any one qualified sentence is
-	// ordinary writing, and it needs six prose sentences before it counts.
+	// ordinary writing, and it needs six prose sentences before it counts. It is the one
+	// signal read over the whole text: a share taken over the ten sentences of a window
+	// swings past the line by chance, so every window gets the points of the full text.
 	Clauses int `json:"clauses"`
+	// Worst is the window that scores highest, or nil when the text is a single window. A
+	// mean can hide one bad page in a long clean text, and this is where it shows.
+	Worst *WorstWindow `json:"worst,omitempty"`
+}
+
+// WorstWindow locates the highest scoring window of a long text.
+type WorstWindow struct {
+	// Value is the score of the window by itself.
+	Value int `json:"value"`
+	// Offset is the byte offset where the window starts.
+	Offset int `json:"offset"`
+	// Length is the length of the window in bytes.
+	Length int `json:"length"`
+	// Words is the word count of the window, with code blanked.
+	Words int `json:"words"`
+	// Band is the range Value falls in.
+	Band Band `json:"band"`
+}
+
+// signals are the points each part of a score adds, before rounding.
+type signals struct {
+	// value is the capped sum of the others.
+	value float64
+	// The rest are the points named by the fields of Score.
+	density, hedging, weighing, drumbeat, tails, clauses, cadence, evidence float64
+}
+
+// add adds o to g, scaled by weight.
+func (g *signals) add(o signals, weight float64) {
+	g.value += o.value * weight
+	g.density += o.density * weight
+	g.hedging += o.hedging * weight
+	g.weighing += o.weighing * weight
+	g.drumbeat += o.drumbeat * weight
+	g.tails += o.tails * weight
+	g.clauses += o.clauses * weight
+	g.cadence += o.cadence * weight
+	g.evidence += o.evidence * weight
 }
 
 // sentenceSplit breaks text on sentence-ending punctuation to measure cadence.
@@ -166,14 +213,67 @@ func (s *Sanitizer) Score(text string) Score {
 	return s.scoreFindings(text, s.Check(text))
 }
 
-// scoreFindings rates text from the findings a check of it already returned.
+// scoreFindings rates text from the findings a check of it already returned. Each finding
+// counts in the window that holds its start.
 func (s *Sanitizer) scoreFindings(text string, findings []Finding) Score {
-	tells := len(findings)
-	weighted := s.weightTells(findings)
 	// Measure the densities against prose only. Code is blanked so a large fenced block
 	// cannot dilute the word count the signals are weighed against.
 	prose := maskCode(text)
-	words := len(strings.Fields(prose))
+	parts := windows(text, prose)
+	total := 0
+	held := make([][]Finding, len(parts))
+	for _, w := range parts {
+		total += w.words
+	}
+	for _, f := range findings {
+		i := sort.Search(len(parts)-1, func(i int) bool { return f.Offset < parts[i].end })
+		held[i] = append(held[i], f)
+	}
+	// A comma in nearly every sentence is the register that never states anything flat.
+	// Half of human sentences carry one; three quarters of machine sentences do. The share
+	// adds up to eight points once it clears the human ninetieth percentile, and like the
+	// rhythm penalty it is out of a thesaurus's reach, since it reads punctuation. A share
+	// is too jumpy over the few sentences of one window, so it is read once over the whole
+	// text and every window carries the same points.
+	clauses := clausePoints(text)
+	var mean signals
+	var worst *WorstWindow
+	for i, w := range parts {
+		got := s.measure(text[w.start:w.end], prose[w.start:w.end], w.words, clauses, held[i])
+		if len(parts) == 1 {
+			mean = got
+			break
+		}
+		mean.add(got, float64(w.words)/float64(total))
+		if v := int(math.Round(got.value)); worst == nil || v > worst.Value {
+			worst = &WorstWindow{Value: v, Offset: w.start, Length: w.end - w.start, Words: w.words, Band: BandOf(v)}
+		}
+	}
+	return Score{
+		Value:          int(math.Round(mean.value)),
+		ScoringVersion: ScoringVersion,
+		Tells:          len(findings),
+		Words:          total,
+		Sentences:      len(sentenceLengths(prose)),
+		TellsPer100:    math.Round(per100(len(findings), total)*100) / 100,
+		CadenceCV:      cadenceReport(cadenceCV(prose)),
+		Punchiness:     cadenceReport(punchiness(prose)),
+		Density:        int(math.Round(mean.density)),
+		Hedging:        int(math.Round(mean.hedging)),
+		Weighing:       int(math.Round(mean.weighing)),
+		Drumbeat:       int(math.Round(mean.drumbeat)),
+		Tails:          int(math.Round(mean.tails)),
+		Clauses:        int(math.Round(mean.clauses)),
+		Cadence:        int(math.Round(mean.cadence)),
+		Evidence:       int(math.Round(mean.evidence)),
+		Worst:          worst,
+	}
+}
+
+// measure weighs the signals of one window. prose is text with its code blanked, words is
+// the number of words in it, and clauses is the points the clause habit of the full text adds.
+func (s *Sanitizer) measure(text, prose string, words int, clauses float64, findings []Finding) signals {
+	weighted := s.weightTells(findings)
 
 	// Weighted tell density is the main signal. Each weighted tell per hundred words adds
 	// eight points, capped so a dense page saturates near eighty.
@@ -208,12 +308,6 @@ func (s *Sanitizer) scoreFindings(text string, findings []Finding) Score {
 	// way of adding a consequence. One is ordinary writing. The habit adds up to ten points.
 	tails := tailPoints(text)
 
-	// A comma in nearly every sentence is the register that never states anything flat.
-	// Half of human sentences carry one; three quarters of machine sentences do. The share
-	// adds up to eight points once it clears the human ninetieth percentile, and like the
-	// rhythm penalty it is out of a thesaurus's reach, since it reads punctuation.
-	clauses := clausePoints(text)
-
 	// A rhythm that never varies is one signal here a thesaurus cannot touch. The
 	// penalty scales with how flat the cadence is rather than switching on at a line, so
 	// prose near the boundary is nudged rather than condemned, and it is capped low enough
@@ -242,32 +336,25 @@ func (s *Sanitizer) scoreFindings(text string, findings []Finding) Score {
 		density *= float64(words) / 25
 	}
 
-	value := int(math.Round(math.Min(100, density+hedging+weighing+drumbeat+tails+clauses+cadence+evidence)))
-	return Score{
-		Value:          value,
-		ScoringVersion: ScoringVersion,
-		Tells:          tells,
-		Words:          words,
-		Sentences:      sentences,
-		TellsPer100:    math.Round(per100(tells, words)*100) / 100,
-		CadenceCV:      cadenceReport(cadenceCV(prose)),
-		Punchiness:     cadenceReport(punchiness(prose)),
-		Density:        int(math.Round(density)),
-		Hedging:        int(math.Round(hedging)),
-		Weighing:       int(math.Round(weighing)),
-		Drumbeat:       int(math.Round(drumbeat)),
-		Tails:          int(math.Round(tails)),
-		Clauses:        int(math.Round(clauses)),
-		Cadence:        int(math.Round(cadence)),
-		Evidence:       int(math.Round(evidence)),
+	return signals{
+		value:    math.Min(100, density+hedging+weighing+drumbeat+tails+clauses+cadence+evidence),
+		density:  density,
+		hedging:  hedging,
+		weighing: weighing,
+		drumbeat: drumbeat,
+		tails:    tails,
+		clauses:  clauses,
+		cadence:  cadence,
+		evidence: evidence,
 	}
 }
 
-// weightTells sums the score weight of every finding. Structural findings whose spans
-// overlap count once, so two patterns firing on the same sentence do not double up. A
-// rule firing again counts half of its previous occurrence: machine writing shows many
+// weightTells sums the score weight of every finding of one window. Structural findings
+// whose spans overlap count once, so two patterns firing on the same sentence do not double
+// up. A rule firing again counts half of its previous occurrence: machine writing shows many
 // different tells, so the twelfth em-dash in a poem or a writer's one pet buzzword
-// repeated is weak evidence, while the same total from distinct tells keeps full weight.
+// repeated is weak evidence, while the same total from distinct tells keeps full weight. The
+// halving starts over in the next window, so a habit kept up for pages does not fade out.
 func (s *Sanitizer) weightTells(findings []Finding) float64 {
 	total := 0.0
 	structStart, structEnd := -1, -1

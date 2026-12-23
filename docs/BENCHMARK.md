@@ -139,37 +139,38 @@ was written before a general writing model existed.
 | READMEs scored | 618 | 268 |
 | Ecosystems | 7 | 7 |
 | Median prose | 369 words | 573 words |
-| Median score | 1 | 4 |
-| p90 / p99 | 12 / 22 | 14 / 26 |
-| Worst sample | 35 | 36 |
-| **Scoring 25 or higher** | **4** | **3** |
+| Median score | 1 | 2 |
+| p90 / p99 | 7 / 21 | 8 / 23 |
+| Worst sample | 28 | 37 |
+| **Scoring 25 or higher** | **3** | **2** |
 | Failing `check` | 224 | 144 |
 
-886 documents across Go, Python, Rust, JavaScript, Java, Ruby, and C++, of which seven
-reach the reads-clean line: 0.8 percent. That line is the score gate the GitHub Action
+886 documents across Go, Python, Rust, JavaScript, Java, Ruby, and C++, of which five
+reach the reads-clean line: 0.6 percent. That line is the score gate the GitHub Action
 applies by default. `check` asks a stricter question. It fails a file on any finding that
 carries score weight, a single `ensure` included, and 368 of the 886 fail it: 41.5 percent.
 The first number is how often human prose crosses the line. The second is how often it uses
 at least one listed tell somewhere, which is what a strict linter reports, and the two are
-quoted together so neither is mistaken for the other. The maintained column read three until the
-participle tail signal of 2026-10-05 moved one document from 24 to 25, which the recheck
-that day missed because it ran the abandoned column only. It reads three again since
-v0.49.0, which stopped reading a Greek mu as a Latin lookalike: the protocolbuffers/protobuf
-sample, a README for the μpb C library, fell from 29 to 12. That release shipped with the
-old count, so rerunning both columns is now a step in
-[changing the scoring](SCORING.md#changing-the-scoring). The clause habit and the three
+quoted together so neither is mistaken for the other. The maintained column read three until
+scoring version 4 and the abandoned column read four. Scoring a long text by window took one
+document out of each, nidium/Nidium at 600 words from 29 and hugoam/toy at 1,220 words from 26,
+and lowered p90 by five points in the first column and six in the second. Those two had
+climbed on length: the evidence part adds up over a whole text, and a window starts it over.
+Rerunning both columns is a step in [changing the scoring](SCORING.md#changing-the-scoring),
+since a release once shipped with an old count. The clause habit and the three
 rules added beside it on 2026-10-08 moved no document in either column, measured on the
 engine before and after. The second column is the check on the first: a
 repository untouched since 2021 is an abandoned one, and abandoned projects might write
 differently. They do, in the direction that makes the test harder rather than easier, since
 maintained projects carry half again as much prose per README for the engine to trip on.
 
-This measurement read zero for a long time, across a larger draw of 1270 documents. The
-seven are the price of the evidence component, which is what lets the engine see a long
-machine document at all, and subtracting that component back out returns every one of them
-to clean. The section on full-length prose above carries the other half of that trade. The
-numbers here come from a fresh collection under the current ruleset rather than the older
-one, so the sample is smaller than the draw that reported zero.
+This measurement read zero for a long time, across a larger draw of 1270 documents. The five
+are the price of the evidence component, which is what lets the engine see a long machine
+document at all. Subtracting that component back out returns four of them to clean and
+leaves the fifth, ElMassimo/vite_ruby, at about the line. The section on full-length prose
+above carries the other half of that trade. The numbers here come from a fresh collection
+under the current ruleset rather than the older one, so the sample is smaller than the draw
+that reported zero.
 
 The rules that do fire on human prose are worth naming: `word:ensure` leads at seven
 percent of documents, then `word:powerful` and curly quotes at six, then
@@ -211,8 +212,8 @@ length, in the same genres, scored by the same ruleset.
 
 Two things come out of it, and they point in opposite directions.
 
-**The engine separates full-length prose very well.** Machine passages mean 38.1 against
-5.4 for human, which is a Cohen's d of 2.66. As a ranking instrument on real documents it
+**The engine separates full-length prose very well.** Machine passages mean 35.0 against
+5.0 for human, which is a Cohen's d of 2.53. As a ranking instrument on real documents it
 works, and the gap is not an artifact of the adversarial prompt style: passages written
 under an instruction to avoid every cliche of AI writing score about the same as the plain
 ones.
@@ -255,13 +256,16 @@ thousand flagged, and it is a trade rather than a free improvement.
 **Cadence replicates here.** The rhythm penalty was set on the evaluation corpus and burned
 it, which left the size of its effect unmeasured. On this corpus, collected afterward and
 never used to adjust it, machine prose runs at a coefficient of variation of 0.360 against
-0.707 for human, a Cohen's d of -1.78. It fires on 86 percent of machine passages and 20
-percent of human ones. That is a replication rather than a held-out result, since this is
-development data and tuning anything against it would burn it too.
+0.707 for human, a Cohen's d of -1.78. Read over the whole passage it fired on 86 percent of
+machine passages and 20 percent of human ones. Read by window it fires somewhere in 91
+percent and 42 percent, since one even stretch is now enough, and what it adds stays small:
+5.8 points on the average machine passage and 1.0 on the average human one, against 5.6 and
+0.5 before. That is a replication rather than a held-out result, since this is development
+data and tuning anything against it would burn it too.
 
 **It is also the one signal a thesaurus cannot reach.** Running the substitution attack
-across the machine half removes 43 percent of the tells and 2 percent of the cadence
-penalty. The 2 percent is real rather than zero: an evasion that swaps one word for two
+across the machine half removes 35 percent of the tells and 1 percent of the cadence
+penalty. The 1 percent is real rather than zero: an evasion that swaps one word for two
 changes a sentence length. But escaping a rhythm means rewriting sentences, and no lookup
 table does that.
 
@@ -290,7 +294,7 @@ score charges it the way it charges cadence: nothing until the share clears 0.70
 ninetieth percentile on the development half, then a gradient to eight points at a comma in
 every sentence, and nothing at all under six prose sentences. It touches three human
 passages in each half and ten of the 618 abandoned-repository READMEs, moves none of them
-to the line, and the substitution attack removes one percent of it, against two percent of
+to the line, and the substitution attack removes one percent of it, against one percent of
 the cadence penalty and thirty-five percent of the tells.
 
 Three lexical rules came out of the same measurement, and they are the evadable kind.
@@ -309,6 +313,15 @@ human one went from 0.878 to 0.924 on the development half and from 0.957 to 0.9
 holdout. In the simulation that chose these, the clause habit alone moved two holdout
 passages and `ensure` alone moved three. The word did more of the verdict work and the
 habit did the durable part.
+
+**Scoring by window costs two machine passages.** Since scoring version 4 a text of 300
+words or more is scored in windows of about 200 and gets their mean. On the development
+half, machine passages reaching the line went from 28 of 41 to 26, with human documents
+staying at 1 of 42. The holdout half stays at 20 of 24 and 0 of 38. What it buys is a score
+that does not depend on length: eight human passages joined into one text used to score 15.0
+on average and now score 4.6, where one alone scores 5.0. The clause habit is still read
+over the whole text. As a share of the ten or so sentences in a window it charged 16 of the
+80 human passages, against 6 read whole.
 
 One candidate was measured and left out. Nominalization density, the share of words ending
 in -tion, -ment, -ness, and the like, separates the halves about as well on the holdout (d
@@ -334,8 +347,8 @@ authors, and there are no confidence intervals on 153 passages. It is a regressi
 guard with teeth, not a study.
 
 **A rate is not a verdict.** The score is tell density, so its headline numbers move with
-passage length. The exemplar corpus reports a machine mean of 85 on twenty-word passages
-and the long-form corpus reports 30 on three-hundred-word ones, from the same engine and
+passage length. The exemplar corpus reports a machine mean of 83 on twenty-word passages
+and the long-form corpus reports 35 on three-hundred-word ones, from the same engine and
 the same ruleset. Both are true and neither is the number. Any figure quoted off this page
 has a passage length attached to it, stated or not.
 

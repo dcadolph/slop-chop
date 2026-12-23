@@ -38,7 +38,9 @@ curl -s https://api.slop-chop.com/chop \
 A finding with a `replacement` was rewritten and one without was only flagged. `remaining`
 is what a check reports on the output, the tells no rule can rewrite, so a score that stays
 high after a chop comes with the list of what is left. Compare scores only within one
-`scoringVersion`, see [Scoring versions](SCORING.md).
+`scoringVersion`, see [Scoring versions](SCORING.md). A score over a text of 300 words or more
+is an average, so it also carries `worst`: the `value` and `band` of the highest scoring part,
+its `words`, and its `offset` and `length` in the text, counted in UTF-16 units.
 
 The body takes the same options as the npm package:
 

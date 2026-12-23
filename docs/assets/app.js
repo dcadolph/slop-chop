@@ -708,13 +708,13 @@
         s.density > 0
           ? "adds " + s.density + " for " + s.tellsPer100 + " tells per 100 words"
           : s.tellsPer100 + " tells per 100 words, adding nothing";
-      /* Density is a rate, so a long document dilutes the same evidence. The evidence
-         component is what the rate misses, and showing it is what explains why a page
-         and a sentence carrying the same tells do not score the same. */
+      /* Density is a rate, so a page dilutes the same evidence a sentence carries. The
+         evidence component is what the rate misses, and showing it explains why the two do
+         not score the same. A long text is scored in parts, and this is their average. */
       $("sc-pop-evidence").textContent =
         s.evidence > 0
-          ? "adds " + s.evidence + " for tells accumulated regardless of length"
-          : "nothing accumulated";
+          ? "adds " + s.evidence + (s.worst ? " for tells piled up, averaged over the parts" : " for tells piled up")
+          : "nothing piled up";
       /* Whether a rhythm counts as flat is the engine's call, and it reports that by
          charging points for it. Reading s.cadence instead of comparing the cv against a
          number here keeps one threshold in the project rather than two that drift. */
@@ -725,6 +725,7 @@
             ? "flat (cv " + s.cadenceCv + "), adding " + s.cadence + " to the score"
             : "varied (cv " + s.cadenceCv + ")";
       renderHabits(s);
+      renderWorst(res);
       // The after-chop score sits beside the before score, so the improvement is visible.
       const after = res.scoreAfter;
       if (after) {
@@ -735,6 +736,45 @@
         scoreAfter.hidden = false;
       } else {
         scoreAfter.hidden = true;
+      }
+    }
+
+    /* worstPart is the span of the worst part of the input when the text is clean but for that
+       part, or null. Both bands come from the engine. */
+    let worstPart = null;
+
+    /* renderWorst names the one bad part of a clean text, which the average hides. */
+    function renderWorst(res) {
+      const w = res.score.worst;
+      worstPart = w && res.band === "low" && w.band === "high" ? w : null;
+      $("sc-pop-part").hidden = !worstPart;
+      $("sc-pop-part-text").textContent = worstPart ? "One part scores " + worstPart.value + "." : "";
+      score.title = worstPart
+        ? "Mostly clean. One part scores " + worstPart.value + ". Click for the breakdown."
+        : "Click for the breakdown.";
+    }
+
+    /* showWorst selects the worst part in the input and scrolls to it. A textarea does not
+       scroll to a selection, so the place is read off the mirror behind it, which wraps the
+       same text at the same column. */
+    function showWorst() {
+      if (!worstPart) return;
+      const { offset, length } = worstPart;
+      setScorePop(false);
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(offset, offset + length);
+      const walk = document.createTreeWalker(marks, NodeFilter.SHOW_TEXT);
+      let left = offset;
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        if (left < node.length) {
+          const range = document.createRange();
+          range.setStart(node, left);
+          range.setEnd(node, left + 1);
+          const top = range.getBoundingClientRect().top - marks.getBoundingClientRect().top;
+          input.scrollTop = Math.max(0, marks.scrollTop + top - input.clientHeight / 4);
+          return;
+        }
+        left -= node.length;
       }
     }
 
@@ -1202,6 +1242,7 @@
       setStatus("Rules output restored.");
     });
     score.addEventListener("click", () => setScorePop(scorePop.hidden));
+    $("sc-pop-part-show").addEventListener("click", showWorst);
     document.addEventListener("click", (e) => {
       if (!scorePop.hidden && !scorePop.contains(e.target) && e.target !== score) {
         setScorePop(false);

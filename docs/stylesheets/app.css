@@ -90,6 +90,16 @@ body:has(#sc-app) .md-grid {
   line-height: 1.45;
 }
 
+.sc-score-pop-part {
+  margin: 0 0 0.55rem;
+  line-height: 1.45;
+}
+
+.sc-app .sc-score-pop-part button {
+  padding: 0.1rem 0.5rem;
+  font-size: inherit;
+}
+
 .sc-score-legend {
   display: flex;
   flex-direction: column;

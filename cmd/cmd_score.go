@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -81,8 +82,11 @@ func runScore(cmd *cobra.Command, args []string) error {
 // surface reads the number the same way. The names describe how much the ruleset found
 // rather than declaring what the text is: "heavy slop" was a verdict on the writing, and
 // the number behind it only ever measured pattern density against a profile.
-func scoreBand(v int) string {
-	switch sanitize.BandOf(v) {
+func scoreBand(score sanitize.Score) string {
+	if score.MostlyClean() {
+		return "mostly clean"
+	}
+	switch score.Band() {
 	case sanitize.BandLow:
 		return "reads clean"
 	case sanitize.BandMid:
@@ -106,19 +110,32 @@ func scoreOne(s *sanitize.Sanitizer, text, path string, stdout io.Writer) error 
 		if err := writeJSON(stdout, score, config.Pretty()); err != nil {
 			return err
 		}
-	} else if path != "" {
-		if _, err := fmt.Fprintf(stdout, "%s: %d (%s: %d tells in %d words)\n",
-			path, score.Value, scoreBand(score.Value), score.Tells, score.Words); err != nil {
-			return err
-		}
-	} else if _, err := fmt.Fprintf(stdout, "%d (%s: %d tells in %d words)\n",
-		score.Value, scoreBand(score.Value), score.Tells, score.Words); err != nil {
+	} else if err := printScore(stdout, score, text, path); err != nil {
 		return err
 	}
 	if max := config.Max(); max >= 0 && score.Value > max {
 		return errFindings
 	}
 	return nil
+}
+
+// printScore writes the score of one input as a line of text, and a second line that places the
+// worst part when the text is clean but for that part.
+func printScore(stdout io.Writer, score sanitize.Score, text, path string) error {
+	prefix := ""
+	if path != "" {
+		prefix = path + ": "
+	}
+	if _, err := fmt.Fprintf(stdout, "%s%d (%s: %d tells in %d words)\n",
+		prefix, score.Value, scoreBand(score), score.Tells, score.Words); err != nil {
+		return err
+	}
+	if !score.MostlyClean() {
+		return nil
+	}
+	line := 1 + strings.Count(text[:score.Worst.Offset], "\n")
+	_, err := fmt.Fprintf(stdout, "%sworst part: %d, from line %d\n", prefix, score.Worst.Value, line)
+	return err
 }
 
 // scoreParagraphs writes one line per scored paragraph and gates on the hottest one.
@@ -137,7 +154,7 @@ func scoreParagraphs(s *sanitize.Sanitizer, text, path string, stdout io.Writer)
 		}
 		for _, p := range paras {
 			if _, err := fmt.Fprintf(stdout, "%s%d: %d (%s: %d tells in %d words)\n",
-				prefix, p.Line, p.Score.Value, scoreBand(p.Score.Value), p.Score.Tells, p.Words); err != nil {
+				prefix, p.Line, p.Score.Value, scoreBand(p.Score), p.Score.Tells, p.Words); err != nil {
 				return err
 			}
 		}

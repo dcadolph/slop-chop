@@ -27,6 +27,12 @@ func (s Score) Band() Band {
 	return BandOf(s.Value)
 }
 
+// MostlyClean reports whether the text reads clean as a whole while one part of it is dense
+// with tells. The mean hides such a part, so a surface that shows the score names it.
+func (s Score) MostlyClean() bool {
+	return s.Worst != nil && s.Band() == BandLow && s.Worst.Band == BandHigh
+}
+
 // BandOf returns the band a raw 0 to 100 score value falls in. Values outside that
 // range are clamped by the comparison rather than rejected, so a caller cannot get an
 // empty band back.

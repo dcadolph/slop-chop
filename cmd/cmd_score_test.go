@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -65,6 +66,37 @@ func TestScoreFiles(t *testing.T) {
 
 	if _, _, err := runCLI(t, []string{"score", "--max", "10", clean, dirty}, ""); !errors.Is(err, errFindings) {
 		t.Errorf("gated err = %v, want errFindings when one file is over", err)
+	}
+}
+
+// TestScoreWorstPart checks that a clean text with one bad part says where the part starts, and
+// that a text without one keeps its single line.
+func TestScoreWorstPart(t *testing.T) {
+	plain := strings.Repeat("The kettle is on. Ana left the keys under the blue pot, and the dog has "+
+		"been fed. Bring the ladder back on Friday, and tell Ben that the gate still sticks.\n\n", 80)
+	slop := strings.Repeat("In summary, community gardens play a pivotal role in our town. Moreover, we "+
+		"leverage a robust plan to foster connection, and we delve into every bed with care.\n\n", 8)
+	stdout, _, err := runCLI(t, []string{"score"}, plain+slop+plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "mostly clean") {
+		t.Fatalf("stdout = %q, want a mostly clean line and the worst part", stdout)
+	}
+	var value, line int
+	if _, err := fmt.Sscanf(lines[1], "worst part: %d, from line %d", &value, &line); err != nil {
+		t.Fatalf("line %q: %v", lines[1], err)
+	}
+	if value < 55 || line < 150 || line > 176 {
+		t.Errorf("worst part %d from line %d, want at least 55 near line 161", value, line)
+	}
+	stdout, _, err = runCLI(t, []string{"score"}, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(stdout, "\n") != 1 || !strings.Contains(stdout, "reads clean") {
+		t.Errorf("stdout = %q, want one line that reads clean", stdout)
 	}
 }
 

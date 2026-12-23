@@ -81,8 +81,8 @@ Three measurements, all reproducible from this repository. [docs/BENCHMARK.md](d
 has the method and the caveats.
 
 It stays quiet on human writing. Scored against 886 open-source READMEs across seven
-language ecosystems, most from projects with no push since 2021, seven reach the line where
-text stops reading clean. That is 0.8 percent, and it is the line the GitHub Action fails on
+language ecosystems, most from projects with no push since 2021, five reach the line where
+text stops reading clean. That is 0.6 percent, and it is the line the GitHub Action fails on
 by default. `slop-chop check` is stricter. It fails a file on any single tell that carries
 weight, and 41.5 percent of the same READMEs use at least one.
 
@@ -154,7 +154,9 @@ for you, and how the score moved.
 - `score` measures how densely the text carries the patterns your profile lists, 0 to 100.
 It is a lint result, not a reading on who wrote the text, and it cannot be turned into one:
 the same patterns appear in writing people produce on purpose. Under 25 reads clean, 25 to
-54 is mixed, and 55 and up is dense with tells, the same bands the web app shows.
+54 is mixed, and 55 and up is dense with tells, the same bands the web app shows. A text of
+300 words or more is scored in parts of about 200, and the score is their average. When the
+whole reads clean and one part is dense with tells, a second line says where that part starts.
 `score --by-paragraph` scores each paragraph on its own, which is how a document with two
 generated paragraphs buried in a thousand human words shows where they are, and `--max`
 then gates on the hottest paragraph instead of the diluted whole.
@@ -243,7 +245,7 @@ jobs:
 
 Set `max` to move the line, or `max: 100` to turn the score gate off. Set `strict: "true"` to
 fail on any single finding, the way `slop-chop check --strict` does on the command line. The
-default line sits where ordinary human writing almost never lands: 0.8 percent of the 886
+default line sits where ordinary human writing almost never lands: 0.6 percent of the 886
 READMEs in the [benchmark](docs/BENCHMARK.md) score 25 or more.
 
 The action builds the engine from the tag you name, so the tag pins the engine and its

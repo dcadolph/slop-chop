@@ -46,5 +46,9 @@ func (s *Sanitizer) Read(text string) ([]Finding, Score) {
 func (s *Sanitizer) Rescore(text string, was Score, kept []Finding) Score {
 	now := s.scoreFindings(text, kept)
 	now.Value = min(now.Value, was.Value)
+	if now.Worst != nil && was.Worst != nil {
+		now.Worst.Value = min(now.Worst.Value, was.Worst.Value)
+		now.Worst.Band = BandOf(now.Worst.Value)
+	}
 	return now
 }

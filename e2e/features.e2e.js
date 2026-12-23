@@ -85,6 +85,35 @@ async function main() {
   await page.waitForTimeout(400);
   log("breakdown reconciles:", parts.sum, "of", parts.value, "|", parts.rows.join(" | "));
 
+  // Step 4a2: a clean text with one bad part says so, and Show it brings that part into view.
+  const plain = ("The kettle is on. Ana left the keys under the blue pot, and the dog 🐈 has been fed. " +
+    "Bring the ladder back on Friday, and tell Ben that the gate still sticks.\n\n").repeat(80);
+  const slop = ("In summary, community gardens play a pivotal role in our town. Moreover, we leverage a " +
+    "robust plan to foster connection, and we delve into every bed with care.\n\n").repeat(8);
+  await page.fill("#sc-in", plain + slop + plain);
+  await page.waitForFunction(() => !document.getElementById("sc-pop-part").hidden);
+  await page.click("#sc-score");
+  await page.click("#sc-pop-part-show");
+  const part = await page.evaluate(() => {
+    const el = document.getElementById("sc-in");
+    return {
+      picked: el.value.slice(el.selectionStart, el.selectionEnd),
+      top: el.scrollTop / (el.scrollHeight - el.clientHeight),
+      closed: document.getElementById("sc-score-pop").hidden,
+      title: document.getElementById("sc-score").title,
+    };
+  });
+  if (!part.closed || !part.picked.includes("pivotal role") || part.top < 0.35 || part.top > 0.65) {
+    throw new Error("Show it missed the worst part: " + JSON.stringify(part));
+  }
+  if (!/^Mostly clean\. One part scores \d+\./.test(part.title)) {
+    throw new Error("chip title does not name the worst part: " + part.title);
+  }
+  await page.fill("#sc-in", sampleBeforeWeighing);
+  await page.waitForFunction(() => document.getElementById("sc-pop-part").hidden);
+  await page.waitForTimeout(400);
+  log("worst part:", part.title);
+
   // Step 4b: each chip is colored by the band the engine reports. The thresholds below are
   // the test's own copy, an outside check on the engine rather than a second source for it.
   const chips = await page.evaluate(() => ({

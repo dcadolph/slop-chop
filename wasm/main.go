@@ -117,8 +117,8 @@ func chop(_ js.Value, args []js.Value) any {
 	return marshal(chopResult{
 		Output:     r.Output,
 		Findings:   jsonutil.OrEmpty(r.Findings),
-		Score:      r.Score,
-		ScoreAfter: r.ScoreAfter,
+		Score:      r.Score.InUTF16(req.Text),
+		ScoreAfter: r.ScoreAfter.InUTF16(r.Output),
 		Remaining:  jsonutil.OrEmpty(r.Remaining),
 		Band:       r.Score.Band(),
 		BandAfter:  r.ScoreAfter.Band(),
@@ -221,7 +221,7 @@ func (c *checkSide) leaveOut(s *sanitize.Sanitizer, text string, ignored []ignor
 	if len(kept) == len(c.Findings) {
 		return
 	}
-	c.Score = s.Rescore(text, c.Score, kept)
+	c.Score = s.Rescore(text, c.Score, kept).InUTF16(text)
 	c.Band = c.Score.Band()
 }
 
@@ -291,7 +291,7 @@ func readSide(
 			findings[i].Patch = &checkPatch{Start: start, Was: p.Was, Text: p.Text}
 		}
 	}
-	return checkSide{Findings: findings, Score: score, Band: score.Band()}, nil
+	return checkSide{Findings: findings, Score: score.InUTF16(text), Band: score.Band()}, nil
 }
 
 // check reads a note for an editor that marks it as it is written. It takes one JSON string
@@ -387,7 +387,7 @@ func scoreOnly(_ js.Value, args []js.Value) any {
 		return errJSON(err)
 	}
 	score := s.Score(req.Text)
-	return marshal(scoreResult{Score: score, Band: score.Band()})
+	return marshal(scoreResult{Score: score.InUTF16(req.Text), Band: score.Band()})
 }
 
 // editorRequest is the payload slopEditor accepts. An editor hands over the raw contents of
