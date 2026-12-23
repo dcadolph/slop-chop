@@ -8,8 +8,8 @@ const { lined, tellsField } = require("./marks");
 const { Note, editing } = require("./note");
 const { NOTICE_MS, showNotice } = require("./notice");
 const { ReviewModal } = require("./review-modal");
-const { habitsIn } = require("./score");
-const { CHOP, canShow } = require("./show");
+const { CLEAN, habitsIn } = require("./score");
+const { CHOP, canShow, whereabouts } = require("./show");
 
 // WAIT_MS is how long a chop may take before a notice says it is running.
 const WAIT_MS = 500;
@@ -139,10 +139,14 @@ class Chopper {
   // It reports whether the note still read as planned. close runs just before the note changes.
   async apply(note, plan, ticked, close = () => {}) {
     let act = null;
+    let where = null;
     const before = (editor, changes) => {
       close();
       const { cm } = editor || {};
-      if (editing(note.owner) && editor === note.owner.editor && canShow(cm)) act = this.stage.strike(cm, changes, CHOP, lined(cm));
+      if (editing(note.owner) && editor === note.owner.editor && canShow(cm)) {
+        where = whereabouts(cm, changes);
+        act = this.stage.strike(cm, changes, CHOP, lined(cm));
+      }
       this.current.work(note.file, "Chopping…");
       this.current.hold(note.file);
       return act ? act.effects : [];
@@ -157,7 +161,7 @@ class Chopper {
     if (!made) return false;
     const beat = (how) => {
       this.current.release(note.file, how === "beat" ? { before: made.before, after: made.after } : null);
-      if (how !== "undone") this.offer(note, made.chop, summary(made));
+      if (how !== "undone") this.offer(note, made, where);
     };
     if (note.file) this.live.adopt(note.file, made.chop.text(), made.answer);
     if (act) act.start(beat);
@@ -166,7 +170,8 @@ class Chopper {
   }
 
   // make makes the ticked changes of a plan, all of them unless told, and returns the chop with its
-  // counts and both scores. It returns null, with nothing changed, when the note no longer reads as
+  // counts and both scores. yours says that all the tells left in the note, and there are some, take the
+  // writer's own words. It returns null, with nothing changed, when the note no longer reads as
   // planned. before hears the editor, or null, and the changes just ahead of them, and returns the
   // effects to go with them. options go to the engine.
   async make(note, plan, ticked = plan.edits.map(() => true), { before = () => [], ...options } = {}) {
@@ -189,12 +194,14 @@ class Chopper {
       const { from, to } = chop.after({ from: e.start, to: e.end });
       return { start: from, end: to };
     });
+    const open = remaining.filter((f) => isTell(f) && !settled.some((e) => touches(e, f)));
     return {
       chop,
       answer: after,
       fixed: chop.fixed(shown),
       changed: chosen.length,
-      left: remaining.filter((f) => isTell(f) && !settled.some((e) => touches(e, f))).length,
+      left: open.length,
+      yours: !ranges && open.length > 0 && !open.some(canFix),
       before: found.score.value,
       after: after.score.value,
     };
@@ -206,8 +213,11 @@ class Chopper {
   }
 
   // offer says what a chop did, in the panel when that is on screen and in a notice when not. Undo
-  // works only while the note reads as the chop left it, so it goes when the note changes.
-  offer(note, chop, message) {
+  // works only while the note reads as the chop left it, so it goes when the note changes. The panel also
+  // says where edits are that were all out of sight, and in a note that still scores high it leads to the
+  // first tell that needs the writer.
+  offer(note, made, where) {
+    const { chop } = made;
     const before = (editor, changes) => {
       this.current.ease(note.file, true);
       const { cm } = editor || {};
@@ -223,11 +233,13 @@ class Chopper {
     const offer = { note, chop };
     this.offers.add(offer);
     if (this.inPanel(note.file)) {
-      const result = { file: note.file, message, does };
+      const last = made.yours && made.after >= CLEAN && this.engine.mode === "worker";
+      const go = last ? { [made.left === 1 ? "Go to it" : "Go to the first"]: () => this.current.goToYours() } : {};
+      const result = { file: note.file, message: summary(made, { where, last }), does: { ...go, ...does } };
       offer.withdraw = () => this.current.result === result && this.current.report(null);
       this.current.report(result);
     } else {
-      const buttons = showNotice(message, does);
+      const buttons = showNotice(summary(made), does);
       offer.withdraw = () => buttons.Undo.remove();
       offer.timer = setTimeout(() => this.offers.delete(offer), NOTICE_MS * 2);
     }

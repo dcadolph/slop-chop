@@ -190,18 +190,44 @@ function landing(view, changes) {
   });
 }
 
+// windowOf returns the top and the bottom of the part of a view that can be seen.
+function windowOf(view) {
+  const { top, bottom } = view.scrollDOM.getBoundingClientRect();
+  return { top, bottom: Math.min(bottom, view.dom.ownerDocument.defaultView.innerHeight) };
+}
+
+// whereabouts returns where changes are when none of them can be seen now: "above", "below", or
+// "both". It returns null when any can, and a place with no text of its own, as in a table drawn by the
+// app, counts as seen.
+function whereabouts(view, changes) {
+  const box = windowOf(view);
+  const side = (pos) => {
+    if (pos < view.viewport.from) return "above";
+    if (pos > view.viewport.to) return "below";
+    const at = view.coordsAtPos(pos, 1);
+    if (!at) return null;
+    return at.bottom <= box.top ? "above" : at.top >= box.bottom ? "below" : null;
+  };
+  let where = null;
+  for (const { from, to } of changes) {
+    const start = side(from);
+    if (start === null || side(to) !== start) return null;
+    where = where === null || where === start ? start : "both";
+  }
+  return where;
+}
+
 // onScreen returns a function that reports whether the text at a place can be seen now. A table drawn
 // by the app has no text of its own there.
 function onScreen(view) {
-  const box = view.scrollDOM.getBoundingClientRect();
-  const bottom = Math.min(box.bottom, view.dom.ownerDocument.defaultView.innerHeight);
+  const box = windowOf(view);
   return (pos) => {
     if (pos < view.viewport.from || pos > view.viewport.to) return false;
     const block = view.lineBlockAt(pos);
     const parts = Array.isArray(block.type) ? block.type : [block];
     if (!parts.some((p) => p.type === BlockType.Text && p.from <= pos && p.to >= pos)) return false;
     const at = view.coordsAtPos(pos, 1);
-    return Boolean(at) && at.bottom > box.top && at.top < bottom;
+    return Boolean(at) && at.bottom > box.top && at.top < box.bottom;
   };
 }
 
@@ -390,4 +416,4 @@ class Stage {
   }
 }
 
-module.exports = { CHOP, FIX, Stage, canShow, covered, showField, timing };
+module.exports = { CHOP, FIX, Stage, canShow, covered, showField, timing, whereabouts };

@@ -343,7 +343,8 @@ class Panel {
     const also = count > 0 && tidy > 0 ? `. Also tidies ${plural(tidy, "spot")}.` : "";
     const row = this.add(head, "div", "slop-chop-main");
     const button = this.button(row, label, "mod-cta", this.chop);
-    button.setAttribute("aria-label", ready.length > 0 && !busy ? `Chop note: ${label}${also}` : label);
+    // The app shows a label as a tooltip, and one that only repeats the button would lie over the result.
+    if (ready.length > 0 && !busy) button.setAttribute("aria-label", `Chop note: ${label}${also}`);
     const review = this.button(row, "Review", "", this.review);
     review.setAttribute("aria-label", "Review and chop note");
     button.disabled = review.disabled = Boolean(busy) || ready.length === 0;

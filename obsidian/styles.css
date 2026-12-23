@@ -508,7 +508,8 @@ label.slop-chop-change {
 
 .slop-chop-result-buttons {
   display: flex;
-  gap: var(--size-4-3);
+  flex-wrap: wrap;
+  gap: var(--size-4-1) var(--size-4-3);
   margin-top: var(--size-4-1);
 }
 

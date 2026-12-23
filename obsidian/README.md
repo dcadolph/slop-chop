@@ -92,7 +92,9 @@ few words on each side, in `last-chop.json` in its own folder in the vault. **Fo
 
 A chop changes only the words it fixes, in one undo step. The notice says how many tells it
 fixed, how the slop score moved, and how many need you. **Show changes** lists each change with
-a button to put it back, and **Undo** takes them all back.
+a button to put it back, and **Undo** takes them all back. With the panel open it says all this
+there, and says so when every change was out of sight. In a note that still scores 25 or more,
+**Go to the first** takes you to the first tell that needs your own words.
 
 A chop never changes code, properties, math, tags, link targets, or headings. Other notes link
 to a heading by its text, so a reworded heading would break those links.

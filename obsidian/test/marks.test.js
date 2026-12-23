@@ -164,7 +164,7 @@ test("Always keep adds the word, clears its marks, and can be undone", async (t)
   await press(view, "Always keep");
   assert.strictEqual(plugin.saved.voiceKeep, "synergy\nin summary,");
   assert.strictEqual(notices.at(-1), "Keeping “in summary,” everywhere.");
-  await wait(600);
+  for (let i = 0; i < 300 && marksOf(view).length > 1; i++) await wait(10);
   assert.deepStrictEqual(await marked(view), ["delve"]);
   await shown.at(-1).buttons[0].click();
   assert.strictEqual(plugin.saved.voiceKeep, "synergy");

@@ -2,6 +2,7 @@
    from here, so they always agree. */
 "use strict";
 
+const { canFix, isTell } = require("./chop");
 const marks = require("./marks");
 const { editing, noteInFront } = require("./note");
 const { Reading } = require("./reading");
@@ -161,6 +162,13 @@ class Current {
     this.motion = this.plugin.moves(window) ? { file, ...motion } : null;
   }
 
+  // goToYours goes to the first tell of the note in front that needs the writer, as Next tell would.
+  goToYours() {
+    const { actions, tells = [] } = this.state();
+    const first = tells.find(({ finding }) => isTell(finding) && !canFix(finding) && !finding.ignored);
+    if (first) actions.goTo(first);
+  }
+
   // report puts the result of a chop in the panel, or takes it out with null.
   report(result) {
     this.result = result;
@@ -224,6 +232,7 @@ class Current {
       linked: now(actions.linked),
       canIgnore: true,
       jump: now(marks.jumpTo),
+      goTo: now(marks.goTo),
       showPart: ({ offset, length }) => this.plugin.stage.point(cm, offset, offset + length),
       pick: (tell) => marks.pickTell(cm, tell),
       focus: () => cm.focus(),
@@ -243,6 +252,7 @@ class Current {
       linked: (tell) => reading.linked(tell),
       canIgnore: true,
       jump: (tell) => reading.jump(tell),
+      goTo: (tell) => reading.jump(tell),
       showPart: ({ offset }) => reading.jump({ from: offset }),
       pick: () => {},
       focus: () => plugin.app.workspace.setActiveLeaf(reading.view.leaf, { focus: true }),

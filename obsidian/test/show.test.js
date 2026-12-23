@@ -8,17 +8,26 @@ const assert = require("node:assert");
 const { undo } = require("@codemirror/commands");
 const { LONG, button, key, listed, open, rows, until } = require("./panel");
 const { notices } = require("./stubs");
+const { Chop } = require("../src/chop");
 const { CHOP, FIX, timing } = require("../src/show");
 
 const SLOP = `${LONG}We utilize a robust plan. In summary, they delve into it.`;
 
-// stage opens a note whose text is all on screen, with the panel beside it, and motion as asked.
-async function stage(t, text = SLOP, { shown = () => true, still = false, panel = true, saved = null } = {}) {
+// STUCK has two tells a chop fixes and then three that need the writer, and scores high after it.
+const STUCK = `${LONG}We utilize a robust plan. It's not a tool, it's a way of life. The result? A testament to care.`;
+
+// stage opens a note whose text is all on screen, with the panel beside it, and motion as asked. shown
+// says whether a place can be seen, or that it is "above" what can. tells is how many the panel lists.
+async function stage(t, text = SLOP, { tells = 4, shown = () => true, still = false, panel = true, saved = null } = {}) {
   window.matchMedia = (query) => ({ matches: still && query.includes("reduced"), addListener() {}, removeListener() {} });
   t.after(() => delete window.matchMedia);
   const it = await open(t, text, { saved });
   it.cm.scrollDOM.getBoundingClientRect = () => ({ top: 0, bottom: 500 });
-  it.cm.coordsAtPos = (pos) => (shown(pos) ? { top: 10, bottom: 20 } : { top: 900, bottom: 910 });
+  it.cm.coordsAtPos = (pos) => {
+    const at = shown(pos);
+    if (at === "above") return { top: -20, bottom: -10 };
+    return at ? { top: 10, bottom: 20 } : { top: 900, bottom: 910 };
+  };
   if (panel) {
     Object.defineProperty(it.root, "offsetParent", { value: document.body });
     Object.defineProperty(it.root, "clientWidth", { value: 300 });
@@ -31,7 +40,8 @@ async function stage(t, text = SLOP, { shown = () => true, still = false, panel 
     await button(it.root, "Chop").click();
     await until(() => it.text() !== text, "the edits");
   };
-  await listed(it.root, 4);
+  it.result = () => until(() => it.root.querySelector(".slop-chop-result"), "the result");
+  await listed(it.root, tells);
   return it;
 }
 
@@ -57,6 +67,7 @@ test("a chop strikes the old words, and the new ones, the list, and the score la
   assert.strictEqual(rows(root).length, 4, "the list holds still until the beat");
   assert.strictEqual(it.score(), before);
   assert.ok(button(root, "Chopping…").disabled);
+  assert.ok(!button(root, "Chopping…").hasAttribute("aria-label"), "a tooltip would stay and cover the result");
   assert.strictEqual(root.querySelector(".slop-chop-result"), null);
 
   await until(() => it.struck().length === 0, "the beat");
@@ -110,6 +121,91 @@ test("with nothing in view the beat comes at once", async (t) => {
   await it.chop();
   assert.deepStrictEqual(it.struck(), []);
   await until(() => it.root.querySelector(".slop-chop-result"), "the result");
+});
+
+const MIDDLE = SLOP.indexOf("a robust");
+for (const [place, words, shown] of [
+  ["below", "further down", () => false],
+  ["above", "further up", () => "above"],
+  ["on both sides", "elsewhere in the note", (pos) => pos < MIDDLE && "above"],
+]) {
+  for (const still of [false, true]) {
+    test(`with every edit ${place} the panel says so${still ? ", with reduced motion too" : ""}`, async (t) => {
+      const it = await stage(t, SLOP, { shown, still });
+      await it.chop();
+      const result = await it.result();
+      assert.match(result.textContent, new RegExp(`^Chopped \\d tells ${words}\\. Slop \\d+ → \\d+\\.Show changesUndo$`));
+    });
+  }
+}
+
+test("with one edit in view the panel keeps its usual words", async (t) => {
+  const it = await stage(t, SLOP, { shown: (pos) => pos < MIDDLE || "above" });
+  await it.chop();
+  assert.match((await it.result()).textContent, /^Chopped \d tells\. Slop/);
+});
+
+test("a note that still scores high leads to the tells that need the writer", async (t) => {
+  const it = await stage(t);
+  const chop = new Chop(it.text(), []);
+  const labels = () => it.root.all(".slop-chop-result button").map((el) => el.textContent);
+  const cases = [
+    [0, 24, /4\.$/, []],
+    [0, 25, /5\.$/, []],
+    [1, 24, /1 needs you\.$/, []],
+    [1, 25, /The last one needs your words\.$/, ["Go to it"]],
+    [3, 24, /3 need you\.$/, []],
+    [3, 25, /The last 3 need your words\.$/, ["Go to the first"]],
+  ];
+  for (const [left, after, words, go] of cases) {
+    const made = { chop, fixed: 12, changed: 12, left, yours: left > 0, before: 90, after };
+    it.plugin.chopper.offer({ file: it.app.front.file, is: () => true, editors: () => [] }, made, null);
+    await wait(5);
+    assert.match(it.root.querySelector(".slop-chop-result p").textContent, words);
+    assert.deepStrictEqual(labels(), [...go, "Show changes", "Undo"], `${left} left at ${after}`);
+  }
+});
+
+test("Go to the first puts the keyboard on a tell that needs the writer, past one that can be fixed", async (t) => {
+  const it = await stage(t, STUCK, { tells: 5 });
+  it.plugin.current.goToYours();
+  assert.strictEqual(it.cm.state.selection.main.head, STUCK.indexOf("It's not"));
+
+  await it.chop();
+  const result = await it.result();
+  assert.match(result.textContent, /^Chopped 2 tells\. Slop \d+ → \d+\. The last 3 need your words\.Go to the firstShow changesUndo$/);
+  await button(it.root, "Go to the first").click();
+  assert.strictEqual(it.cm.state.selection.main.head, it.text().indexOf("It's not"));
+  assert.ok(it.cm.hasFocus);
+});
+
+test("one chop asks the engine once, and the panel lists the answer without another check", async (t) => {
+  const it = await stage(t);
+  const calls = [];
+  const { call } = it.plugin.engine;
+  it.plugin.engine.call = function (name, request, ...rest) {
+    calls.push(`${name} ${request.fix ? "fix" : "read"}`);
+    return call.call(this, name, request, ...rest);
+  };
+  await it.chop();
+  await it.result();
+  await until(() => rows(it.root).length === 0, "the list to empty");
+  await wait(700);
+  assert.deepStrictEqual(calls, ["slopCheck fix"]);
+});
+
+test("a chop of a selection strikes and changes only what is in it, and one undo takes it back", async (t) => {
+  const it = await stage(t);
+  const from = SLOP.indexOf("robust");
+  it.cm.focus();
+  it.cm.dispatch({ selection: { anchor: from, head: SLOP.indexOf(" In summary") } });
+  it.plugin.chopper.chop(it.app.front, [{ from, to: SLOP.indexOf(" In summary") }]);
+  await until(() => it.text() !== SLOP, "the edits");
+  assert.strictEqual(it.text(), SLOP.replace("robust", "solid"));
+  assert.deepStrictEqual(it.struck(), ["robust"]);
+  await it.result();
+  undo(it.cm);
+  assert.strictEqual(it.text(), SLOP);
 });
 
 for (const [name, options] of [["reduced motion", { still: true }], ["Show the chop off", { saved: { showChop: false } }]]) {

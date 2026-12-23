@@ -172,11 +172,21 @@ function contextAfter(text, at, most = CONTEXT) {
   return (space < 0 ? cut.replace(/[\uD800-\uDBFF]$/, "") : cut.slice(0, space)) + "…";
 }
 
-// summary says what a chop did. The score is left out unless it fell.
-function summary({ fixed, changed, left, before, after }) {
-  const parts = [fixed > 0 ? `Chopped ${plural(fixed, "tell")}.` : `Tidied ${plural(changed, "spot")}.`];
+// PLACES say where the edits of a chop are when none of them can be seen.
+const PLACES = { above: " further up", below: " further down", both: " elsewhere in the note" };
+
+// lastWords says that all that is left takes the writer's own words.
+function lastWords(n) {
+  return n === 1 ? "The last one needs your words." : `The last ${n} need your words.`;
+}
+
+// summary says what a chop did. The score is left out unless it fell. where names the place of edits
+// that are all out of sight, and last says to point the writer at what is left.
+function summary({ fixed, changed, left, before, after }, { where = null, last = false } = {}) {
+  const at = PLACES[where] || "";
+  const parts = [fixed > 0 ? `Chopped ${plural(fixed, "tell")}${at}.` : `Tidied ${plural(changed, "spot")}${at}.`];
   if (after < before) parts.push(`Slop ${before} → ${after}.`);
-  if (left > 0) parts.push(needYou(left));
+  if (left > 0) parts.push(last ? lastWords(left) : needYou(left));
   return parts.join(" ");
 }
 
