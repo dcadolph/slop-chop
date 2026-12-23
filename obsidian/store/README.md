@@ -1,12 +1,17 @@
 # slop-chop for Obsidian
 
-![Stock phrases get underlined in a note, one is fixed from its popover, the rest are chopped, and one undo brings the note back](https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/clip.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/chop-dark.png">
+  <img alt="A note in the middle of a chop, with its stock phrases struck out and the panel beside it at a score of 100" src="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/chop-light.png">
+</picture>
 
 Underlines stock AI phrasing as you write.
 Hover over a line to see why it is there, and fix it in a click.
 Chop the whole note at once, see every change, and take it all back with one undo.
 
 **Your text never leaves the vault.** The rules engine ships inside the plugin and runs on your computer. There is no account, no AI model, and no network request. The same note gives the same result every time.
+
+![A pasted paragraph scores 95, one click chops it to 0, and one undo brings it back. Then 8 notes of a vault are picked, reviewed, and chopped together](https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/clip.gif)
 
 ## Use it
 
@@ -49,11 +54,16 @@ Paste something with three or more tells it can fix, and a small button under it
 
 **Scan vault** ranks your notes by score, so you can see where to start. It reads your notes and changes none of them.
 
-Then pick the worst ones and choose **Review and chop**. You see every change in every note first, and nothing happens until you press the button. **By change** groups the same swap across all the notes, so one click stops a swap you do not want everywhere. **Undo all** puts it all back, for 7 days or until your next vault chop, even after a restart. For that long the plugin keeps the replaced words in its own folder in your vault.
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/scan-dark.png">
   <img alt="A table of notes ranked by score, with the number of tells and words in each" src="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/scan-light.png">
+</picture>
+
+Then pick the worst ones and choose **Review and chop**. You see every change in every note first, and nothing happens until you press the button. **By change** groups the same swap across all the notes, so one click stops a swap you do not want everywhere. **Undo all** puts it all back, for 7 days or until your next vault chop, even after a restart. For that long the plugin keeps the replaced words in its own folder in your vault.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/review-dark.png">
+  <img alt="The review window before a vault chop, with the picked notes on the left and every change in one of them on the right, each with a checkbox" src="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/review-light.png">
 </picture>
 
 ### Leave a note alone

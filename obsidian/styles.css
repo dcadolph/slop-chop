@@ -471,6 +471,7 @@ label.slop-chop-change {
 .slop-chop-pill {
   background-color: rgba(var(--slop-chop-band-rgb), 0.15);
   border-radius: 1em;
+  font-size: var(--font-ui-small);
   line-height: var(--line-height-tight);
   padding: 2px var(--size-4-2);
 }
