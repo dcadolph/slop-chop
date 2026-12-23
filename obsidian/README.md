@@ -62,6 +62,13 @@ Lists every change first, each with a checkbox. Untick the ones you do
 not want, then chop. Space ticks, and Cmd or Ctrl with Enter chops. The **Review** button in the
 panel does the same.
 
+### Chop what you paste
+
+After a paste of 25 words or more with at least three tells it can fix, a small button under it offers
+to chop the paste and nothing else. It goes away at the next key or click, or after 10 seconds.
+**Chop last paste** is a command too, and works for as long as the pasted text stands. Turn the
+button off under **Offer to chop what I paste**.
+
 ### Scan vault
 
 Ranks the notes of the vault by score in a tab of its own, and changes none of them.
@@ -114,6 +121,8 @@ workflow copies them into the plugin repo, so change them here.
 | Underline as I write             | Turns the marks in the note and beside the scroll bar on or off.                                   |
 | Show the score in the status bar | Turns that item on or off.                                                                         |
 | Always review first              | Lists the changes before every chop. It is off at first.                                           |
+| Show the chop                    | Strikes out the old words before the new ones land. It is on at first.                             |
+| Offer to chop what I paste       | Shows a small button under a paste it can fix. It is on at first.                                  |
 | Voice                            | Holds the words to always keep, your own swaps, and your own words to flag.                        |
 | Leave alone                      | Holds the excluded folders and the count of tells you ignored, with a button to clear them all.    |
 

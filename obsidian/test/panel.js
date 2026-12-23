@@ -39,11 +39,13 @@ async function open(t, text, { saved = null, WorkerClass = ThreadWorker, mode = 
   const note = (doc, name = "note.md") => {
     const file = { path: name };
     app.files[name] = doc;
-    const info = obsidian.editorInfoField.init(() => ({ file }));
+    const owner = { file };
+    const info = obsidian.editorInfoField.init(() => owner);
     const state = EditorState.create({ doc, extensions: [info, history(), plugin.extension] });
     const cm = new EditorView({ state, parent: document.body });
     views.push(cm);
-    app.show(new MarkdownView(file, { cm, getValue: () => cm.state.doc.toString() }, mode));
+    owner.editor = { cm, getValue: () => cm.state.doc.toString() };
+    app.show(new MarkdownView(file, owner.editor, mode));
     app.trigger("file-open", file);
     return cm;
   };

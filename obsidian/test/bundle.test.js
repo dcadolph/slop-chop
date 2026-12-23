@@ -284,7 +284,7 @@ test("a clean note, a note of flags, and no note each say so", async (t) => {
 });
 
 test("settings saved by 0.55.1 load as they were and still apply", async (t) => {
-  const saved = { preset: "plain", showChop: true, voiceKeep: "robust\n", voicePrefer: "utilize => employ\nvery", voiceAvoid: "synergy" };
+  const saved = { preset: "plain", showChop: true, offerPaste: true, voiceKeep: "robust\n", voicePrefer: "utilize => employ\nvery", voiceAvoid: "synergy" };
   const plugin = await open(t, ThreadWorker, saved);
   const added = { dialect: "", underline: true, statusBar: true, welcomed: true, alwaysReview: false, excluded: [], ignored: {} };
   assert.deepStrictEqual(plugin.settings, { ...saved, ...added });

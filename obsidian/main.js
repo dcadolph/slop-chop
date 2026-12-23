@@ -16,6 +16,7 @@ const { Ignores, hash } = require("./src/ignores");
 const { Marker } = require("./src/marker");
 const { Note, noteInFront } = require("./src/note");
 const { showNotice } = require("./src/notice");
+const { lastPaste } = require("./src/paste");
 const { PANEL, PanelView, openPanel, panelShown } = require("./src/panel");
 const { Scan } = require("./src/scan");
 const { SCAN, ScanView, openScan } = require("./src/scan-view");
@@ -100,6 +101,16 @@ class SlopChopPlugin extends Plugin {
       name: "Chop selection",
       editorCheckCallback: (checking, editor, owner) => {
         const ranges = selectedRanges(editor);
+        if (ranges.length === 0) return false;
+        if (!checking) this.chopper.chop(owner, ranges, this.settings.alwaysReview);
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "chop-last-paste",
+      name: "Chop last paste",
+      editorCheckCallback: (checking, editor, owner) => {
+        const ranges = editor.cm && editor.cm.state ? lastPaste(editor.cm.state) : [];
         if (ranges.length === 0) return false;
         if (!checking) this.chopper.chop(owner, ranges, this.settings.alwaysReview);
         return true;

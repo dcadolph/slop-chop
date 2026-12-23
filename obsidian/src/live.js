@@ -68,7 +68,7 @@ class Live {
     return [...this.notes.values()].find((note) => note.views.has(view));
   }
 
-  // changed hears about every update of a view. typed is false for a change of ours.
+  // changed hears about every update of a view. typed is false for a change of ours, and for a paste.
   changed(view, changes, typed) {
     let note = this.noteOf(view);
     if (!note || note.key !== this.keyOf(view)) {

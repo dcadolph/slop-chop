@@ -5,6 +5,7 @@
 const { Prec, StateEffect, StateField } = require("@codemirror/state");
 const { Decoration, EditorView, ViewPlugin, keymap, showTooltip } = require("@codemirror/view");
 const { USER_EVENT } = require("./note");
+const { PASTE } = require("./paste");
 const { buildPopover } = require("./popover");
 const { CHOP, FIX } = require("./show");
 const { isMarked, swap } = require("./tell");
@@ -417,8 +418,9 @@ function tracking(live, always = false) {
         return {
           update(update) {
             if (!update.docChanged) return;
-            const ours = update.transactions.some((tr) => tr.isUserEvent(USER_EVENT));
-            live.changed(update.view, update.changes, !ours);
+            // A paste is there all at once, so there is no pause to wait for.
+            const typed = !update.transactions.some((tr) => tr.isUserEvent(USER_EVENT) || tr.isUserEvent(PASTE));
+            live.changed(update.view, update.changes, typed);
           },
           destroy: () => live.remove(view),
         };

@@ -6,7 +6,9 @@ const { Notice, editorInfoField } = require("obsidian");
 const { linkedNote } = require("./links");
 const { Live } = require("./live");
 const marks = require("./marks");
+const { Note } = require("./note");
 const { showNotice } = require("./notice");
+const { pasteOffer } = require("./paste");
 const { parseWords } = require("./settings");
 const { heatStrip } = require("./strip");
 const { keepable, missedFixes } = require("./tell");
@@ -15,6 +17,11 @@ const { keepable, missedFixes } = require("./tell");
 function fileOf(state) {
   const info = state.field(editorInfoField, false);
   return (info && info.file) || null;
+}
+
+// ownerOf returns what the app says an editor belongs to: something with an editor and a file.
+function ownerOf(view) {
+  return view.state.field(editorInfoField);
 }
 
 // Marker owns live checking and the marks.
@@ -40,6 +47,10 @@ class Marker {
       linked: (view, tell) => this.linked(view, tell),
     };
     this.strip = heatStrip((view) => plugin.stage.movesIn(view));
+    this.paste = pasteOffer({
+      look: (view, ranges) => this.lookAtPaste(view, ranges),
+      chop: (view, ranges) => plugin.chopper.chop(ownerOf(view), ranges, plugin.settings.alwaysReview),
+    });
     // The app holds on to this array, so its contents change and the array stays.
     this.extension = [];
     this.fill();
@@ -48,12 +59,21 @@ class Marker {
   // fill sets the editor extension for the settings in force.
   fill() {
     const draw = this.plugin.settings.underline ? [marks.drawing(this.actions), this.strip] : [];
-    this.extension.splice(0, this.extension.length, marks.tracking(this.live), this.plugin.stage.extension, ...draw);
+    this.extension.splice(0, this.extension.length, marks.tracking(this.live), this.plugin.stage.extension, this.paste, ...draw);
   }
 
   // sampleExtension returns marks for a text that is no note, shown whatever the settings say.
   sampleExtension() {
     return [marks.tracking(this.live, true), this.plugin.stage.extension, marks.drawing(this.actions)];
+  }
+
+  // lookAtPaste counts the tells in what was pasted, or resolves with null where no offer is wanted.
+  // Without a worker the count would hold up the app.
+  async lookAtPaste(view, ranges) {
+    const { chopper, engine, scope, settings } = this.plugin;
+    const file = fileOf(view.state);
+    if (!settings.offerPaste || !file || engine.mode !== "worker" || scope.of(file).off) return null;
+    return chopper.count(new Note(this.plugin.app, ownerOf(view)), view.state.doc.toString(), ranges);
   }
 
   // refresh applies the underline setting to every open editor.

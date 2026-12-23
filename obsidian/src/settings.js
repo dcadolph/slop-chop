@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS = {
   statusBar: true,
   alwaysReview: false,
   showChop: true,
+  offerPaste: true,
   excluded: [],
   welcomed: false,
   ignored: {},

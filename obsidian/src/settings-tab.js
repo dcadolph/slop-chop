@@ -48,6 +48,7 @@ class SlopChopSettingTab extends PluginSettingTab {
     this.addSwitch("Show the score in the status bar", "Click it to open the panel.", "statusBar");
     this.addSwitch("Always review first", "Lists what a chop would change, so you can leave some out.", "alwaysReview");
     this.addSwitch("Show the chop", "Strikes out the old words before the new ones land.", "showChop");
+    this.addSwitch("Offer to chop what I paste", "Shows a small button under a paste with three or more tells it can fix.", "offerPaste");
 
     new Setting(containerEl).setName("Voice").setHeading();
     this.addList("Always keep", "Words and phrases to leave alone, one per line.", "voiceKeep", "robust regression", parseWords);

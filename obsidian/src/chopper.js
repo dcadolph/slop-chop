@@ -97,6 +97,12 @@ class Chopper {
     return { text, ranges, settings, found, shown, edits, whole: edits.length === all.length && ignored.length === 0 };
   }
 
+  // count resolves with how many tells stand in ranges of a text and how many of them a chop fixes.
+  async count(note, text, ranges) {
+    const { edits, shown } = await this.plan(note, text, ranges);
+    return { tells: inside(shown, ranges).filter(isTell).length, fixes: new Chop(text, edits).fixed(shown) };
+  }
+
   // nothing says that a chop has nothing to change, and how many tells need the writer.
   nothing({ found, ranges, shown }) {
     const scope = ranges ? inside(shown, ranges) : shown;

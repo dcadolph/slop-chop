@@ -41,6 +41,10 @@ A chop changes only the words it fixes. It never touches code, properties, math,
   <img alt="The list of changes after a chop, with the old words struck through, the new words beside them, and a Put back button on each" src="https://raw.githubusercontent.com/dcadolph/slop-chop-obsidian/HEAD/pictures/changes-light.png">
 </picture>
 
+### Chop what you paste
+
+Paste something with three or more tells it can fix, and a small button under it offers to chop just that. It goes away when you type, and nothing changes unless you click it.
+
 ### Scan the vault
 
 **Scan vault** ranks your notes by score, so you can see where to start. It reads your notes and changes none of them.
@@ -67,6 +71,8 @@ Every command is in the command palette under "slop-chop", and none has a hotkey
 | Underline as I write | Turns the marks in the note and beside the scroll bar on or off. |
 | Show the score in the status bar | Turns that item on or off. |
 | Always review first | Lists the changes before every chop. It is off at first. |
+| Show the chop | Strikes out the old words before the new ones land. It is on at first. |
+| Offer to chop what I paste | Shows a small button under a paste it can fix. It is on at first. |
 | Voice | Holds the words to always keep, your own swaps, and your own words to flag. |
 | Leave alone | Holds the folders to skip and the tells you ignored. |
 
