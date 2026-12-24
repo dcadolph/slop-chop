@@ -119,9 +119,11 @@ func lineEnd(text string, i int) int {
 // conventions keep their dash: interrupted speech, where the dash is pressed against a
 // closing quote; a wire-service dateline, the all-caps opener before the first dash of
 // the line; and a transcript speaker line, which renders false starts as spaced dashes.
-// A dash that is not English punctuation at all, per notEnglishDash, is never swapped.
+// A dash that is not English punctuation at all, per notEnglishDash, is never swapped, and
+// neither is one that fills a table cell by itself to say it is empty, or one that opens the
+// signature under a block quote.
 func emDashKeep(text string, start, end int) bool {
-	if notEnglishDash(text, start, end) {
+	if notEnglishDash(text, start, end) || fillsCell(text, start, end) || signsQuote(text, start) {
 		return false
 	}
 	if end < len(text) {
@@ -134,6 +136,20 @@ func emDashKeep(text string, start, end int) bool {
 		}
 	}
 	return !capsPrefixLine(text[lineStart(text, start):start])
+}
+
+// fillsCell reports whether the dash at text[start:end] is all there is in its table cell.
+func fillsCell(text string, start, end int) bool {
+	before := strings.TrimRight(text[lineStart(text, start):start], " \t")
+	after := strings.Trim(text[end:lineEnd(text, end)], " \t\r")
+	return (strings.HasSuffix(before, "|") && (after == "" || after[0] == '|')) ||
+		(before == "" && strings.HasPrefix(after, "|"))
+}
+
+// signsQuote reports whether the dash at start opens a line of a block quote, as in "> — Name".
+func signsQuote(text string, start int) bool {
+	before := strings.TrimSpace(text[lineStart(text, start):start])
+	return before != "" && strings.Trim(before, "> ") == ""
 }
 
 // capsPrefixLine reports whether prefix, the text from a line start up to a dash, is a

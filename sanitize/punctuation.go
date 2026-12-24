@@ -3,6 +3,7 @@ package sanitize
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // The punctuation cleanups: the semicolon split and the comma and space tidying that
@@ -42,12 +43,32 @@ func notLineStart(text string, start, _ int) bool {
 
 // spaceBeforePunctKeep reports whether a space-before-punctuation match is real cleanup and
 // not Markdown structure. It keeps indentation out of reach like notLineStart, and skips the
-// "!" that opens an inline image, where the space belongs before the image.
+// "!" that opens an inline image, where the space belongs before the image. It also skips a mark
+// that opens a word of its own, where closing the gap would change what the text says: the dot of
+// ".NET" and "./...", the colon of ":443" and ":tada:", the "?" of "?tab=1", and an ellipsis.
 func spaceBeforePunctKeep(text string, start, end int) bool {
 	if !notLineStart(text, start, end) {
 		return false
 	}
-	return text[end-1] != '!' || end >= len(text) || text[end] != '['
+	switch text[end-1] {
+	case ',':
+		return true
+	case '!':
+		return end >= len(text) || text[end] != '['
+	case ':':
+		if end < len(text) && text[end] == ')' {
+			return false
+		}
+	case '.':
+		if strings.HasPrefix(text[end:], "..") {
+			return false
+		}
+	}
+	for end < len(text) && strings.IndexByte(".!?;:", text[end]) >= 0 {
+		end++
+	}
+	return end >= len(text) || strings.IndexByte(" \t\r\n\"')]*_", text[end]) >= 0 ||
+		strings.HasPrefix(text[end:], "”") || strings.HasPrefix(text[end:], "’")
 }
 
 // collapsibleRun reports whether a run of spaces should collapse. A run at the start of
@@ -101,7 +122,7 @@ func semicolonJoinsClauses(text string, semi int) bool {
 	if strings.Count(text[start:end], ";") > 1 {
 		return false
 	}
-	if inTableRow(text, semi) || inParens(text[start:semi]) {
+	if inTableRow(text, semi) || inParens(text[start:semi]) || opensOnName(text[semi+1:]) {
 		return false
 	}
 	rest := strings.ToLower(strings.TrimLeft(text[semi+1:end], " \t"))
@@ -111,6 +132,23 @@ func semicolonJoinsClauses(text string, semi int) bool {
 		}
 	}
 	return true
+}
+
+// opensOnName reports whether text opens on a word whose lowercase first letter is part of a name,
+// like "macOS", "g26", "main.go", or "run()", so a sentence cannot be made to start with it.
+func opensOnName(text string) bool {
+	word := strings.TrimLeft(text, " \t")
+	if i := strings.IndexAny(word, " \t\r\n"); i >= 0 {
+		word = word[:i]
+	}
+	word = strings.TrimRight(word, ".,;:!?)]\"'*_”’…")
+	first, size := utf8.DecodeRuneInString(word)
+	if !unicode.IsLower(first) {
+		return false
+	}
+	return strings.ContainsFunc(word[size:], func(r rune) bool {
+		return !unicode.IsLower(r) && !strings.ContainsRune("-'’—–", r)
+	})
 }
 
 // inParens reports whether prefix, the text from the sentence start up to a semicolon,

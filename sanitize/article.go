@@ -58,6 +58,10 @@ func articleNeedsFix(text string, start, end int) bool {
 	if m == nil {
 		return false
 	}
+	// The end of a name, "team-a", "x.a", or a flag, "-a", is not an article.
+	if start > 0 && strings.IndexByte(`-_./\@#=:`, text[start-1]) >= 0 {
+		return false
+	}
 	// A capital "A" mid-sentence is a label, "Option A is ready", not the article, and
 	// "correcting" it to "An" corrupts the sentence.
 	if m[1] == "A" && !sentenceStart(text, start) {
@@ -75,7 +79,22 @@ func articleNeedsFix(text string, start, end int) bool {
 	if contestedAcronyms[letterRun(strings.ToUpper(m[3]))] {
 		return false
 	}
+	if capsReadTwoWays(m[3]) {
+		return false
+	}
 	return startsWithVowelSound(m[3]) != (len(m[1]) == 2)
+}
+
+// capsReadTwoWays reports whether an all-caps word may be a plain word said aloud, the FAIL of "a
+// FAIL", and takes the other article when it is spelled out. No rule can tell the two apart unless
+// one of the lists knows the word. One with no vowel, like RFC, can only be spelled.
+func capsReadTwoWays(word string) bool {
+	letters := letterRun(word)
+	if len(letters) < 2 || word != strings.ToUpper(word) || !strings.ContainsAny(letters, "AEIOU") ||
+		spokenAcronyms[letters] || spelledWords[strings.ToLower(letters)] {
+		return false
+	}
+	return startsWithVowelSound(word) != startsWithVowelSound(strings.ToLower(word))
 }
 
 // contestedAcronyms are all-caps words that careful writers pronounce two ways, so both
