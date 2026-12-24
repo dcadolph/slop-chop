@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.slopchop"
-version = "0.56.0"
+version = "0.57.0"
 
 repositories {
     mavenCentral()
