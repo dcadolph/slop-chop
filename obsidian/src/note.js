@@ -8,6 +8,10 @@ const { applyChanges } = require("./chop");
 // just before it into a single undo step.
 const USER_EVENT = "slop-chop";
 
+// BOM is the mark some editors put at the start of a file. Obsidian leaves it out of what it reads, and
+// hands it over when a file is changed.
+const BOM = "\uFEFF";
+
 // editing reports whether an editor's owner is showing the editor and not the reading view.
 function editing(owner) {
   if (!owner || !owner.editor) return false;
@@ -91,10 +95,12 @@ class Note {
     if (!this.file) return false;
     await this.save();
     let applied = false;
-    await this.app.vault.process(this.file, (text) => {
+    await this.app.vault.process(this.file, (held) => {
+      const mark = held.startsWith(BOM) && !expected.startsWith(BOM) ? BOM : "";
+      const text = held.slice(mark.length);
       applied = text === expected;
       if (applied) before(null);
-      return applied ? applyChanges(text, changes) : text;
+      return applied ? mark + applyChanges(text, changes) : held;
     });
     return applied;
   }

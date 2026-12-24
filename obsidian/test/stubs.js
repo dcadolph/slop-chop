@@ -308,8 +308,9 @@ function newApp() {
           delete app.stored[from];
         },
       },
-      read: async (file) => app.files[file.path],
-      cachedRead: async (file) => app.files[file.path],
+      // The app leaves the mark at the start of a file out of what it reads, though not out of process.
+      read: async (file) => app.files[file.path].replace(/^\uFEFF/, ""),
+      cachedRead: async (file) => app.files[file.path].replace(/^\uFEFF/, ""),
       process: async (file, fn) => (app.files[file.path] = fn(app.files[file.path])),
     },
   };

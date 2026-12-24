@@ -125,6 +125,20 @@ test("nothing changes before the button, then the rows fall in place and Undo al
   assert.strictEqual(says(root), null);
 });
 
+test("a note that starts with a byte order mark is chopped, keeps the mark, and comes back the same", async (t) => {
+  const files = { "work/marked.md": `\uFEFF${SLOP}` };
+  const loaded = await load(t, files);
+  const { app, root, vault } = loaded;
+  await (await review(loaded)).button.click();
+  await ended(vault);
+  assert.match(says(root), /^Chopped \d+ tells in 1 note\./);
+  assert.ok(app.files["work/marked.md"].startsWith("\uFEFFThe cat"));
+  assert.ok(!/delve|leverage/.test(app.files["work/marked.md"]));
+  await press(root, "Undo all");
+  await ended(vault);
+  assert.deepStrictEqual({ ...app.files }, files);
+});
+
 test("choices: a change, a whole note and back, and only what is ticked is made", async (t) => {
   const loaded = await load(t, VAULT);
   const { app, vault } = loaded;
