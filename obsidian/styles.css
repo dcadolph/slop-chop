@@ -96,19 +96,16 @@ label.slop-chop-change {
 /* Marks. The style of the line tells the two kinds apart, so it works without color. */
 
 .slop-chop-mark {
-  text-decoration-color: var(--color-orange);
-  text-decoration-line: underline;
   text-decoration-skip-ink: none;
-  text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
 
 .slop-chop-mark.can-fix {
-  text-decoration-style: solid;
+  text-decoration: underline solid 1.5px var(--color-orange);
 }
 
 .slop-chop-mark.needs-you {
-  text-decoration-style: dotted;
+  text-decoration: underline dotted 1.5px var(--color-orange);
 }
 
 .slop-chop-tint {
