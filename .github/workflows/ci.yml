@@ -108,6 +108,20 @@ jobs:
         run: |
           npm ci --prefix obsidian
           npm test --prefix obsidian
+      # Obsidian delists a plugin whose repository does not hold its source or does not build
+      # the released file, so the staged repository must do both with nothing from this one.
+      - name: The staged plugin repository must build the same plugin
+        run: |
+          set -euo pipefail
+          staged="${RUNNER_TEMP}/plugin"
+          make obsidian-repo VERSION=v0.0.0 PLUGIN_REPO="$staged"
+          npm ci --prefix "$staged"
+          npm run build --prefix "$staged"
+          cmp "$staged/main.js" obsidian/dist/main.js
+          cd "$staged/engine/go"
+          GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false \
+            -ldflags "-s -w -X main.version=v0.0.0" -o "${RUNNER_TEMP}/engine.wasm" ./wasm
+          gunzip -c ../slop-chop.wasm.gz | cmp - "${RUNNER_TEMP}/engine.wasm"
       # The extension runs the wasm engine in place of the binary, so on the same input the
       # two must report the same findings at the same offsets and chop to the same text.
       - name: The VS Code extension's bundled engine must match the binary

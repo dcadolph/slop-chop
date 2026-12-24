@@ -12,7 +12,7 @@ GOBIN := $(shell $(GO) env GOPATH)/bin
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: build install uninstall test cover vet lint fmt tidy clean wasm obsidian npm-package vscode worker site site-deploy mcpb server-json check-versions help
+.PHONY: build install uninstall test cover vet lint fmt tidy clean wasm obsidian obsidian-repo npm-package vscode worker site site-deploy mcpb server-json check-versions help
 
 ## build: compile the binary into the repo root with the version stamped
 build:
@@ -53,11 +53,8 @@ tidy:
 
 ## wasm: build the browser engine and its JS glue into docs/assets
 wasm:
-	GOOS=js GOARCH=wasm $(GO) build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o docs/assets/slop-chop.wasm ./wasm
+	GOOS=js GOARCH=wasm $(GO) build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$(VERSION)" -o docs/assets/slop-chop.wasm ./wasm
 	cp "$(shell $(GO) env GOROOT)/lib/wasm/wasm_exec.js" docs/assets/wasm_exec.js
-
-# ESBUILD pins the minifier so plugin builds reproduce across machines and CI.
-ESBUILD := esbuild@0.25.5
 
 ## obsidian: build the self-contained Obsidian plugin into obsidian/dist. The engine is
 ## gzipped and inlined as base64, since the community installer only downloads main.js
@@ -65,12 +62,20 @@ ESBUILD := esbuild@0.25.5
 ## plugin can run it inside a worker, and the bundle needs no filesystem access.
 obsidian: wasm
 	mkdir -p obsidian/dist obsidian/engine
-	cp obsidian/manifest.json obsidian/versions.json obsidian/styles.css obsidian/dist/
-	{ printf 'module.exports = function () {\n'; cat docs/assets/wasm_exec.js; printf '};\n'; } > obsidian/engine/runtime.js
-	printf 'module.exports = "%s";\n' "$$(gzip -9 -n -c docs/assets/slop-chop.wasm | base64 | tr -d '\n')" > obsidian/engine/payload.js
-	npx -y $(ESBUILD) obsidian/main.js --bundle --minify --format=cjs --platform=browser --target=es2022 \
-		--external:obsidian --external:@codemirror/state --external:@codemirror/view --log-level=warning --outfile=obsidian/dist/main.js \
-		--banner:js='/* Includes wasm_exec.js: Copyright 2018 The Go Authors, BSD-style license, https://go.dev/LICENSE */'
+	cp docs/assets/wasm_exec.js obsidian/engine/wasm_exec.js
+	gzip -9 -n -c docs/assets/slop-chop.wasm > obsidian/engine/slop-chop.wasm.gz
+	test -d obsidian/node_modules/esbuild || npm ci --prefix obsidian
+	npm run build --prefix obsidian
+	cp obsidian/main.js obsidian/manifest.json obsidian/versions.json obsidian/styles.css obsidian/dist/
+
+# PLUGIN_REPO is a checkout of the public plugin repo, which obsidian-repo fills.
+PLUGIN_REPO ?= build/obsidian-repo
+
+## obsidian-repo: stage the plugin repo into PLUGIN_REPO: the plugin source, the packed
+## engine, and the Go source it was built from. Obsidian reviews that repo and runs its
+## "npm run build", so it must build the released main.js with nothing from this one.
+obsidian-repo: obsidian
+	GO="$(GO)" sh obsidian/stage.sh "$(PLUGIN_REPO)"
 
 ## npm-package: build the wasm engine and stage it into the npm package
 npm-package: wasm
@@ -231,7 +236,7 @@ check-versions:
 ## clean: remove the built binary, wasm artifacts, and coverage profile
 clean:
 	rm -f $(BINARY) coverage.out docs/assets/slop-chop.wasm docs/assets/wasm_exec.js
-	rm -rf obsidian/dist obsidian/engine vscode/engine build dist server.json
+	rm -rf obsidian/dist obsidian/main.js obsidian/engine vscode/engine build dist server.json
 
 ## help: list available targets
 help:

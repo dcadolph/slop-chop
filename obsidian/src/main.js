@@ -2,32 +2,32 @@
    engine as slop-chop.com, shipped inside main.js as gzipped WebAssembly and run in the
    app. No network: your text never leaves the vault. Besides the notes you chop, it writes only in its
    own folder: its settings, its scan results, and the words the last vault chop replaced, which are
-   kept for 7 days so it can be undone. This file is the plugin's entry; `make obsidian` generates engine/, the Go runtime and the engine
-   payload as modules, and bundles it all into obsidian/dist/main.js, the file releases
-   ship. */
+   kept for 7 days so it can be undone. This file is the plugin's entry; The build wraps the Go
+   runtime and the packed engine as modules in engine/ and bundles it all into main.js, the file
+   releases ship. */
 "use strict";
 
 const { Plugin, Notice, MarkdownView, Platform } = require("obsidian");
-const { applyChanges } = require("./src/chop");
-const { Chopper } = require("./src/chopper");
-const { Current } = require("./src/current");
-const { Engine } = require("./src/engine");
-const { Ignores, hash } = require("./src/ignores");
-const { Marker } = require("./src/marker");
-const { Note, noteInFront } = require("./src/note");
-const { showNotice } = require("./src/notice");
-const { lastPaste } = require("./src/paste");
-const { PANEL, PanelView, openPanel, panelShown } = require("./src/panel");
-const { Scan } = require("./src/scan");
-const { SCAN, ScanView, openScan } = require("./src/scan-view");
-const { Scope } = require("./src/scope");
-const { DEFAULT_SETTINGS, engineSettings } = require("./src/settings");
-const { SlopChopSettingTab } = require("./src/settings-tab");
-const { Stage } = require("./src/show");
-const { StatusBar } = require("./src/status-bar");
-const { VaultChop } = require("./src/vault-chop");
-const runtime = require("./engine/runtime");
-const packed = require("./engine/payload");
+const { applyChanges } = require("./chop");
+const { Chopper } = require("./chopper");
+const { Current } = require("./current");
+const { Engine } = require("./engine");
+const { Ignores, hash } = require("./ignores");
+const { Marker } = require("./marker");
+const { Note, noteInFront } = require("./note");
+const { showNotice } = require("./notice");
+const { lastPaste } = require("./paste");
+const { PANEL, PanelView, openPanel, panelShown } = require("./panel");
+const { Scan } = require("./scan");
+const { SCAN, ScanView, openScan } = require("./scan-view");
+const { Scope } = require("./scope");
+const { DEFAULT_SETTINGS, engineSettings } = require("./settings");
+const { SlopChopSettingTab } = require("./settings-tab");
+const { Stage } = require("./show");
+const { StatusBar } = require("./status-bar");
+const { VaultChop } = require("./vault-chop");
+const runtime = require("../engine/runtime");
+const packed = require("../engine/payload");
 
 // SlopChopPlugin wires the engine to Obsidian.
 class SlopChopPlugin extends Plugin {

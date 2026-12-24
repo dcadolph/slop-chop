@@ -102,6 +102,6 @@ To install by hand, download `main.js`, `manifest.json`, and `styles.css` from t
 
 ## About
 
-The plugin is part of [slop-chop](https://slop-chop.com), which also runs on the command line, in other editors, and on the web. This repo holds the packaged plugin. Its source is in the [main repo](https://github.com/dcadolph/slop-chop/tree/main/obsidian), and every release file can be checked with `gh attestation verify main.js --repo dcadolph/slop-chop-obsidian`.
+The plugin is part of [slop-chop](https://slop-chop.com), which also runs on the command line, in other editors, and on the web. This repo holds the plugin's source in `src/` and the rules engine's Go source in `engine/go/`, copied from the [main repo](https://github.com/dcadolph/slop-chop) at each release. `npm ci` and `npm run build` make the `main.js` that ships. Every release file can be checked with `gh attestation verify main.js --repo dcadolph/slop-chop-obsidian`.
 
 MIT licensed.

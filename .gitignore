@@ -65,6 +65,7 @@ vendor/
 
 # Built self-contained Obsidian plugin and its staged engine, produced by make obsidian
 /obsidian/dist/
+/obsidian/main.js
 /obsidian/engine/
 
 # Packaged VS Code extension, produced by vsce package

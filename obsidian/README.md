@@ -15,8 +15,12 @@ This builds the wasm engine, gzips it, and bundles it with the plugin source int
 `obsidian/dist/`: a self-contained `main.js` plus `styles.css`, `manifest.json`, and `versions.json`. The
 plugin decodes the engine in memory and runs it in a Web Worker, so it never reads the
 filesystem and a long note never blocks typing. Test the built plugin with
-`npm ci --prefix obsidian`, then `npm test --prefix obsidian`. Releases are built and attested by the release workflow in
-[dcadolph/slop-chop-obsidian](https://github.com/dcadolph/slop-chop-obsidian).
+`npm ci --prefix obsidian`, then `npm test --prefix obsidian`.
+
+Obsidian reviews and installs the plugin from
+[dcadolph/slop-chop-obsidian](https://github.com/dcadolph/slop-chop-obsidian). `make obsidian-repo`
+stages that repo: the plugin source, the packed engine, and the Go source of the engine. Its own
+workflow builds, checks, and attests each release from those files, so change them here.
 
 ## Install
 

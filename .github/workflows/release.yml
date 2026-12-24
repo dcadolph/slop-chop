@@ -230,21 +230,17 @@ jobs:
           MIN=$(jq -r .minAppVersion obsidian/manifest.json)
           jq --arg v "$VER" --arg m "$MIN" '.[$v] = $m' obsidian/versions.json > versions.tmp
           mv versions.tmp obsidian/versions.json
-          make obsidian
           git clone "https://x-access-token:${PLUGIN_TOKEN}@github.com/dcadolph/slop-chop-obsidian.git" plugin
-          cp obsidian/dist/main.js obsidian/dist/styles.css obsidian/manifest.json obsidian/versions.json plugin/
-          # The store shows the README at the head of the plugin repo, so it and its pictures
-          # ship with the release they describe.
-          rm -rf plugin/pictures
-          cp -R obsidian/store/. plugin/
-          # The plugin repo rebuilds the bundle from the monorepo for provenance. Its pin
-          # lives in the ENGINE_REF file, updated here so the rebuild always uses the
-          # commit this release was cut from.
+          # Obsidian reviews the plugin repo and builds it there, so it gets the source and
+          # the packed engine. The bundle itself ships only in the release. The version is
+          # named because the manifest edit above would mark it dirty.
+          make obsidian-repo VERSION="v${VER}" PLUGIN_REPO=plugin
+          # ENGINE_REF names the commit of this repo that the files were copied from.
           printf '%s\n' "${GITHUB_SHA}" > plugin/ENGINE_REF
           cd plugin
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A main.js styles.css manifest.json versions.json ENGINE_REF README.md pictures
+          git add -A
           # A rebuild with no engine change produces the same bytes, so there is nothing to
           # commit and nothing to release.
           if git diff --cached --quiet; then
@@ -253,9 +249,8 @@ jobs:
           fi
           git commit -m "Update to ${VER}"
           git push
-          # Push the tag and stop. The plugin repo's own workflow builds from the pin
-          # written above, gates the bundle, attests its provenance, and creates the
-          # release. Creating the release here instead would win the race and publish
+          # Push the tag and stop. The plugin repo's own workflow builds the files pushed
+          # above, gates the bundle, attests its provenance, and creates the release. Creating the release here instead would win the race and publish
           # these unattested bytes, leaving that workflow to fail on a tag it cannot
           # reuse.
           git tag "${VER}"
