@@ -203,6 +203,7 @@ func (p Profile) compile() ([]Rule, error) {
 	for i := range rules {
 		if rules[i].re != nil {
 			rules[i].need = needOf(rules[i].re.String())
+			rules[i].reach = reachOf(rules[i].re.String())
 		}
 	}
 
@@ -221,6 +222,8 @@ type allowPhrase struct {
 	re *regexp.Regexp
 	// need is what every match of re must contain.
 	need need
+	// reach is how many line breaks a match of re may cross, or noReach.
+	reach int
 }
 
 // compileAllowPhrases compiles the multi-word and punctuated entries of an allow list. Their
@@ -258,7 +261,7 @@ func compileAllowPhrases(allow []string) ([]allowPhrase, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: allow phrase %q: %w", ErrCompile, a, err)
 		}
-		phrases = append(phrases, allowPhrase{re: re, need: needOf(pattern)})
+		phrases = append(phrases, allowPhrase{re: re, need: needOf(pattern), reach: reachOf(pattern)})
 	}
 	return phrases, nil
 }

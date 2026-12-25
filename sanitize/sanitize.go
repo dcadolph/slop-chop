@@ -286,10 +286,7 @@ func (s *Sanitizer) protectedRanges(text string, grams *gramIndex) [][2]int {
 	ranges := skipRanges(text)
 	extra := false
 	for _, p := range s.allowPhrases {
-		if !p.need.mayMatch(grams) {
-			continue
-		}
-		for _, loc := range p.re.FindAllStringIndex(text, -1) {
+		for _, loc := range findNear(p.re, p.need, p.reach, text, grams) {
 			ranges = append(ranges, [2]int{loc[0], loc[1]})
 			extra = true
 		}

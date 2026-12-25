@@ -32,11 +32,14 @@ type gramIndex struct {
 	pairs [1 << 16 / 64]uint64
 	// triples holds one bit per hashed three-byte run.
 	triples [1 << gramBits / 64]uint64
+	// lines tells which lines hold the runs. It is nil for a text too short to need it.
+	lines *lineIndex
 }
 
-// newGramIndex returns the index of every run in texts.
+// newGramIndex returns the index of every run in texts, which are a text and, after it, any copies
+// of it with line breaks joined.
 func newGramIndex(texts ...string) *gramIndex {
-	g := new(gramIndex)
+	g := &gramIndex{lines: newLineIndex(texts...)}
 	for _, text := range texts {
 		folded := foldText(text)
 		for i := 0; i+1 < len(folded); i++ {

@@ -16,6 +16,8 @@ type Rule struct {
 	re *regexp.Regexp
 	// need is what every match of re must contain, so a text without it is never scanned.
 	need need
+	// reach is how many line breaks a match of re may cross, or noReach.
+	reach int
 	// matchFunc scans text directly and returns match ranges in FindAll shape. It
 	// replaces re for rules whose match set is too large for one regex to scan cheaply,
 	// like the block-word list.
@@ -62,16 +64,13 @@ type Rule struct {
 // The protected ranges arrive as a func because most rules match nothing, and finding the
 // ranges costs more than most scans.
 func (r Rule) matches(text, unwrapped string, grams *gramIndex, protected func() [][2]int) [][]int {
-	if !r.need.mayMatch(grams) {
-		return nil
-	}
 	var locs [][]int
 	if r.matchFunc != nil {
 		locs = r.matchFunc(text)
 	} else {
-		locs = r.re.FindAllStringSubmatchIndex(text, -1)
+		locs = findNear(r.re, r.need, r.reach, text, grams)
 		if r.unwrap && unwrapped != text {
-			locs = mergeLocs(locs, r.re.FindAllStringSubmatchIndex(unwrapped, -1))
+			locs = mergeLocs(locs, findNear(r.re, r.need, r.reach, unwrapped, grams))
 		}
 	}
 	if len(locs) == 0 {
