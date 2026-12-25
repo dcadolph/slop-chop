@@ -323,29 +323,29 @@ class Pointer {
   move(id, buttons = 0) {
     if (id === this.over) return;
     this.over = id;
-    clearTimeout(this.timer);
+    window.clearTimeout(this.timer);
     const open = this.view.state.field(openField);
     if (open && open.asked) return;
     if (id === null) {
-      if (open) this.timer = setTimeout(() => closeTell(this.view), LEAVE_MS);
+      if (open) this.timer = window.setTimeout(() => closeTell(this.view), LEAVE_MS);
       else this.view.dispatch({ effects: setTint.of(null) });
       return;
     }
     // A pressed button means a selection is being made.
     if (buttons || (open && open.id === id)) return;
     this.view.dispatch({ effects: setTint.of(id) });
-    this.timer = setTimeout(() => this.view.dispatch({ effects: setOpen.of({ id }) }), HOVER_MS);
+    this.timer = window.setTimeout(() => this.view.dispatch({ effects: setOpen.of({ id }) }), HOVER_MS);
   }
 
   // stay keeps the popover open while the pointer is in it.
   stay() {
-    clearTimeout(this.timer);
+    window.clearTimeout(this.timer);
     const open = this.view.state.field(openField);
     this.over = open ? open.id : null;
   }
 
   destroy() {
-    clearTimeout(this.timer);
+    window.clearTimeout(this.timer);
   }
 }
 

@@ -116,8 +116,8 @@ class Live {
 
   // recheck reads every open note again, for settings that changed. A burst makes one check.
   recheck() {
-    clearTimeout(this.settingsTimer);
-    this.settingsTimer = setTimeout(() => {
+    window.clearTimeout(this.settingsTimer);
+    this.settingsTimer = window.setTimeout(() => {
       for (const note of this.notes.values()) this.reread(note);
     }, PAUSE_MS / 2);
   }
@@ -165,8 +165,8 @@ class Live {
         note.error = err;
         this.onChange(note.key);
       });
-    if (slow) note.timer = setTimeout(() => run(true), PAUSE_MS);
-    note.fullTimer = setTimeout(() => run(false), slow ? Math.max(PAUSE_MS, 2 * note.took) : delay);
+    if (slow) note.timer = window.setTimeout(() => run(true), PAUSE_MS);
+    note.fullTimer = window.setTimeout(() => run(false), slow ? Math.max(PAUSE_MS, 2 * note.took) : delay);
   }
 
   // adopt takes the engine's answer for the text a file has now, in place of a check. It is left out
@@ -187,8 +187,8 @@ class Live {
 
   // stop cancels what is planned for a note.
   stop(note) {
-    clearTimeout(note.timer);
-    clearTimeout(note.fullTimer);
+    window.clearTimeout(note.timer);
+    window.clearTimeout(note.fullTimer);
   }
 
   // wanted reports whether anyone looks at a note's findings.
@@ -245,7 +245,7 @@ class Live {
 
   // close cancels everything.
   close() {
-    clearTimeout(this.settingsTimer);
+    window.clearTimeout(this.settingsTimer);
     for (const note of this.notes.values()) this.stop(note);
     this.notes.clear();
     this.ready = false;

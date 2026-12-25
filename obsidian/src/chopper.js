@@ -52,7 +52,7 @@ class Chopper {
     let waiting = null;
     const label = review ? "Checking…" : "Chopping…";
     const note = new Note(this.app, owner);
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       if (!this.inPanel(note.file)) waiting = new Notice(label, 0);
     }, WAIT_MS);
     this.stage.finish();
@@ -70,7 +70,7 @@ class Chopper {
     } catch (err) {
       new Notice("Could not chop: " + ((err && err.message) || err));
     } finally {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       if (waiting) waiting.hide();
       this.running = false;
       if (!shown) {
@@ -241,7 +241,7 @@ class Chopper {
     } else {
       const buttons = showNotice(summary(made), does);
       offer.withdraw = () => buttons.Undo.remove();
-      offer.timer = setTimeout(() => this.offers.delete(offer), NOTICE_MS * 2);
+      offer.timer = window.setTimeout(() => this.offers.delete(offer), NOTICE_MS * 2);
     }
     // Someone may have typed in the middle of the show.
     const [editor] = note.editors();
@@ -284,7 +284,7 @@ class Chopper {
 
   // close forgets every chop, for a plugin that is shutting down.
   close() {
-    for (const offer of this.offers) clearTimeout(offer.timer);
+    for (const offer of this.offers) window.clearTimeout(offer.timer);
     this.offers.clear();
     if (this.reviewing) this.reviewing.modal.close();
   }

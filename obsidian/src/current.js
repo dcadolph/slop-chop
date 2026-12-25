@@ -136,14 +136,14 @@ class Current {
   release(file, scores = null) {
     this.held = null;
     this.busy = null;
-    clearTimeout(this.fellTimer);
+    window.clearTimeout(this.fellTimer);
     this.fell = null;
     this.motion = null;
     if (scores) {
       this.move(file, { ms: FALL_MS, glint: true });
       if (scores.after < scores.before) {
         this.fell = { file, ...scores };
-        this.fellTimer = setTimeout(() => {
+        this.fellTimer = window.setTimeout(() => {
           this.fell = null;
           this.notify();
         }, TELL_MS);
@@ -262,7 +262,7 @@ class Current {
   // close stops following.
   close() {
     this.listeners.clear();
-    clearTimeout(this.fellTimer);
+    window.clearTimeout(this.fellTimer);
     if (this.reading) this.reading.close();
     this.reading = null;
   }

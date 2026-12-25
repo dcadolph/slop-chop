@@ -101,7 +101,7 @@ class Watch {
       return;
     }
     this.view.dispatch({ effects: setOffer.of(found) });
-    this.timer = setTimeout(() => this.close(), OFFER_MS);
+    this.timer = window.setTimeout(() => this.close(), OFFER_MS);
   }
 
   // left takes the offer down at a key or a click elsewhere. The key or the click does what it always does.
@@ -118,7 +118,7 @@ class Watch {
 
   // rest stops the clock and the listening.
   rest() {
-    clearTimeout(this.timer);
+    window.clearTimeout(this.timer);
     if (this.page) for (const name of ["keydown", "mousedown"]) this.page.removeEventListener(name, this.leave, true);
     this.page = null;
   }

@@ -206,7 +206,7 @@ class Strip {
       return;
     }
     el.classList.add("is-leaving");
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       this.leaving.delete(el);
       el.remove();
     }, SHRINK_MS);
@@ -221,7 +221,7 @@ class Strip {
 
   destroy() {
     if (this.observer) this.observer.disconnect();
-    for (const timer of this.leaving.values()) clearTimeout(timer);
+    for (const timer of this.leaving.values()) window.clearTimeout(timer);
     this.el.remove();
   }
 }

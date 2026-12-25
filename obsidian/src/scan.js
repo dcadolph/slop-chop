@@ -316,8 +316,8 @@ class Scan {
   touch(file) {
     if (this.listeners.size === 0 || !this.entries.has(file.path)) return;
     this.touched.set(file.path, file);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
       const sign = this.signer();
       for (const [path, note] of this.touched) {
         if (this.queue.has(path) || this.plugin.scope.of(note).off || this.isFresh(note, sign)) continue;
@@ -357,7 +357,7 @@ class Scan {
   close() {
     if (this.unsaved > 0) this.save();
     this.closed = true;
-    clearTimeout(this.timer);
+    window.clearTimeout(this.timer);
     this.queue.clear();
     this.listeners.clear();
   }

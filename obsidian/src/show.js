@@ -245,14 +245,14 @@ class Act {
   start(done = () => {}) {
     this.done = done;
     if (this.beat === 0) this.end("beat");
-    else this.timer = setTimeout(() => this.end("beat"), this.beat);
+    else this.timer = window.setTimeout(() => this.end("beat"), this.beat);
   }
 
   // end brings the beat. The field has landed by itself when the view says the act was interrupted.
   end(how, tell = true) {
     if (this.stage.act !== this) return;
     this.stage.act = null;
-    clearTimeout(this.timer);
+    window.clearTimeout(this.timer);
     if (tell && this.beat > 0) this.view.dispatch({ effects: land.of(null) });
     if (how !== "undone") this.stage.settle(this.view, this.stay);
     if (this.done) this.done(how);
@@ -380,12 +380,12 @@ class Stage {
       view.dispatch({ effects: effect });
       then();
     };
-    this.timers.set(view, setTimeout(run, ms));
+    this.timers.set(view, window.setTimeout(run, ms));
   }
 
   // stop cancels what is planned for a view.
   stop(view) {
-    clearTimeout(this.timers.get(view));
+    window.clearTimeout(this.timers.get(view));
     this.timers.delete(view);
   }
 
@@ -410,7 +410,7 @@ class Stage {
   close() {
     const views = new Set(this.timers.keys());
     if (this.act) views.add(this.act.view);
-    if (this.act) clearTimeout(this.act.timer);
+    if (this.act) window.clearTimeout(this.act.timer);
     this.act = null;
     for (const view of views) this.lay(view, clear.of(null));
   }

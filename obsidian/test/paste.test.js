@@ -89,10 +89,10 @@ test("an offer at the end of a full line moves left to stay inside the note", ()
 
 test("the offer goes after ten seconds", async (t) => {
   const { cm } = await ready(t);
-  const real = globalThis.setTimeout;
+  const real = window.setTimeout.bind(window);
   const late = [];
-  globalThis.setTimeout = (fn, ms, ...args) => (ms === 10000 ? late.push(fn) : real(fn, ms, ...args));
-  t.after(() => (globalThis.setTimeout = real));
+  window.setTimeout = (fn, ms, ...args) => (ms === 10000 ? late.push(fn) : real(fn, ms, ...args));
+  t.after(() => (window.setTimeout = real));
   paste(cm, SLOP);
   await until(() => offer(cm) && late.length === 1, "the offer");
   late[0]();
