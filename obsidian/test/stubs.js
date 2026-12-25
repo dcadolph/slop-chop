@@ -17,6 +17,8 @@ const shown = [];
 const { window } = new JSDOM("<!doctype html><body></body>", { pretendToBeVisual: true });
 for (const name of ["Window", "document", "MutationObserver", "HTMLElement", "Node"]) globalThis[name] = window[name];
 globalThis.window = window;
+globalThis.self = globalThis;
+globalThis.createFragment = () => document.createDocumentFragment();
 globalThis.requestAnimationFrame = window.requestAnimationFrame;
 globalThis.cancelAnimationFrame = window.cancelAnimationFrame;
 globalThis.getComputedStyle = window.getComputedStyle;
@@ -434,6 +436,7 @@ const { parentPort } = require("node:worker_threads");
 globalThis.postMessage = (data) => parentPort.postMessage(data);
 parentPort.on("message", (data) => globalThis.onmessage({ data }));
 `;
+globalThis.self = globalThis;
 
 // ThreadWorker is a Web Worker over a node thread, for scripts made from a Blob.
 class ThreadWorker {

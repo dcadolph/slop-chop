@@ -2,7 +2,7 @@
    Web Worker, so a check never blocks typing, and on the main thread when no worker can start.
 
    workerHost is turned into source text to build the worker, so it may only use its own
-   arguments and the globals every worker has. */
+   arguments and the globals every worker has. self is the worker there and the window here. */
 "use strict";
 
 // decodePayload unpacks the inlined engine, base64 over gzip, into wasm bytes.
@@ -16,7 +16,7 @@ async function decodePayload(packed) {
 // the name of an engine export and its request. runtime defines Go's glue on the global object.
 async function startEngine(runtime, decode, packed) {
   runtime();
-  const go = new globalThis.Go();
+  const go = new self.Go();
   const { instance } = await WebAssembly.instantiate(await decode(packed), go.importObject);
   let exited = false;
   go.run(instance).then(
@@ -24,10 +24,10 @@ async function startEngine(runtime, decode, packed) {
     () => (exited = true),
   );
   // The Go program registers its exports before it first yields, and this waits for that.
-  await new Promise((r) => setTimeout(r, 0));
-  if (exited || typeof globalThis.slopCheck !== "function") throw new Error("the engine did not start");
+  await new Promise((r) => self.setTimeout(r, 0));
+  if (exited || typeof self.slopCheck !== "function") throw new Error("the engine did not start");
   return (name, request) => {
-    const answer = globalThis[name](JSON.stringify(request));
+    const answer = self[name](JSON.stringify(request));
     // A Go panic ends the program and the call returns nothing.
     if (typeof answer !== "string") throw new Error("the engine stopped");
     return JSON.parse(answer);
@@ -38,17 +38,17 @@ async function startEngine(runtime, decode, packed) {
 // each later one is a call. A call that throws means the engine is gone, which the reply says.
 function workerHost(runtime, decode, start) {
   let call = null;
-  globalThis.onmessage = async (event) => {
+  self.onmessage = async (event) => {
     const { id, packed, name, request } = event.data;
     try {
       if (packed) {
         call = await start(runtime, decode, packed);
-        globalThis.postMessage({ id });
+        self.postMessage({ id });
       } else {
-        globalThis.postMessage({ id, answer: call(name, request) });
+        self.postMessage({ id, answer: call(name, request) });
       }
     } catch (err) {
-      globalThis.postMessage({ id, failed: String((err && err.message) || err) });
+      self.postMessage({ id, failed: String((err && err.message) || err) });
     }
   };
 }

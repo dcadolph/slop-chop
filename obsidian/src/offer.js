@@ -76,9 +76,8 @@ class Offer {
   // draw returns the element, out of sight until it has a place.
   draw(tells, fixes, take) {
     const el = this.page.createElement("div");
-    el.className = "slop-chop-offer";
+    el.className = "slop-chop-offer is-unplaced";
     el.setAttribute("role", "status");
-    el.style.visibility = "hidden";
     const text = this.page.createElement("span");
     text.textContent = `${plural(tells, "tell")} in what you pasted.`;
     const button = this.page.createElement("button");
@@ -145,7 +144,7 @@ class Offer {
     }
     this.isShown = Boolean(spot);
     if (spot) Object.assign(this.el.style, { left: `${spot.left}px`, top: `${spot.top}px` });
-    this.el.style.visibility = spot ? "" : "hidden";
+    this.el.classList.toggle("is-unplaced", !spot);
     this.clock();
   }
 

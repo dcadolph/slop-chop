@@ -9,19 +9,14 @@ const NOTICE_MS = 10000;
 // showNotice shows a message with a button for each entry of buttons, a map of label to what it
 // does, and returns the buttons by label. With ms at 0 it stays until it is clicked.
 function showNotice(message, buttons, ms = NOTICE_MS) {
-  const body = document.createDocumentFragment();
+  const body = createFragment();
   body.append(message);
-  const row = document.createElement("div");
-  row.className = "slop-chop-notice-buttons";
+  const row = body.createDiv({ cls: "slop-chop-notice-buttons" });
   const made = {};
   for (const [label, run] of Object.entries(buttons)) {
-    const el = document.createElement("button");
-    el.textContent = label;
-    el.addEventListener("click", run);
-    row.append(el);
-    made[label] = el;
+    made[label] = row.createEl("button", { text: label });
+    made[label].addEventListener("click", run);
   }
-  body.append(row);
   new Notice(body, ms);
   return made;
 }

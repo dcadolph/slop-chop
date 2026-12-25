@@ -45,7 +45,7 @@ class ReviewModal extends Modal {
 
   // draw lists the changes of the plan.
   draw() {
-    const at = this.boxes ? this.boxes.indexOf(document.activeElement) : -1;
+    const at = this.boxes ? this.boxes.indexOf(this.list.ownerDocument.activeElement) : -1;
     this.list.empty();
     this.boxes = new Chop(this.plan.text, this.plan.edits).describe().map((c, i) => this.addRow(c, i));
     if (at >= 0) (this.boxes[Math.min(at, this.boxes.length - 1)] || this.button).focus();

@@ -32,7 +32,7 @@ function paste(cm, insert, from = cm.state.doc.length, to = from) {
 
 const offer = (cm) => cm.dom.ownerDocument.querySelector(".slop-chop-offer");
 // seen reports whether the offer is on show, and spot where.
-const seen = (cm) => Boolean(offer(cm)) && offer(cm).style.visibility !== "hidden";
+const seen = (cm) => Boolean(offer(cm)) && !offer(cm).classList.contains("is-unplaced");
 const spot = (cm) => [parseFloat(offer(cm).style.left), parseFloat(offer(cm).style.top)];
 const text = (cm) => cm.state.doc.toString();
 const command = (plugin) => plugin.commands.find((c) => c.id === "chop-last-paste").editorCheckCallback;

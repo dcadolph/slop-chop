@@ -310,6 +310,10 @@ label.slop-chop-change {
   margin-top: var(--size-4-3);
 }
 
+.slop-chop-offer.is-unplaced {
+  visibility: hidden;
+}
+
 .slop-chop-buttons button {
   height: auto;
   min-height: var(--input-height);
