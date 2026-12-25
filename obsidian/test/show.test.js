@@ -45,6 +45,25 @@ async function stage(t, text = SLOP, { tells = 4, shown = () => true, still = fa
   return it;
 }
 
+// frames gives the page a clock that moves 16 ms a frame, so a busy machine skips no part of a motion.
+// each runs after every frame.
+function frames(t, each) {
+  const { performance, requestAnimationFrame } = window;
+  const real = performance.now;
+  let now = real.call(performance);
+  performance.now = () => now;
+  window.requestAnimationFrame = (fn) =>
+    requestAnimationFrame.call(window, () => {
+      now += 16;
+      fn(now);
+      each();
+    });
+  t.after(() => {
+    performance.now = real;
+    window.requestAnimationFrame = requestAnimationFrame;
+  });
+}
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("the beat comes on time for any number of strikes", () => {
@@ -58,6 +77,8 @@ test("a chop strikes the old words, and the new ones, the list, and the score la
   const it = await stage(t);
   const { cm, root } = it;
   const before = it.score();
+  const seen = new Set();
+  frames(t, () => seen.add(it.score()));
   await it.chop();
   assert.ok(it.text().endsWith("We use a solid plan. They dig into it."), it.text());
   assert.deepStrictEqual(it.struck(), ["utilize", "robust", "In summary, they delve"]);
@@ -75,9 +96,8 @@ test("a chop strikes the old words, and the new ones, the list, and the score la
   await until(() => rows(root).length === 0, "the list to empty");
   assert.match(root.querySelector(".slop-chop-result").textContent, /^Chopped \d tells\. Slop \d+ → \d+\.Show changesUndo$/);
   assert.match(it.plugin.statusEl.textContent, new RegExp(`^Slop ${before} → \\d+$`));
-  const seen = new Set();
   const after = it.plugin.current.state().score.value;
-  await until(() => seen.add(it.score()) && it.score() === after, "the score to land");
+  await until(() => it.score() === after, "the score to land");
   assert.ok(seen.size > 3, `the number only showed ${[...seen]}`);
   assert.ok(notices.length === 0, "the panel says it, so no notice does");
 });

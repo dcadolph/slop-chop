@@ -4,23 +4,13 @@
 
 const assert = require("node:assert");
 const path = require("node:path");
-const { obsidian, notices, shown, MarkdownView, ThreadWorker } = require("./stubs");
+const { obsidian, notices, shown, MarkdownView, ThreadWorker, until } = require("./stubs");
 const { EditorState } = require("@codemirror/state");
 const { EditorView } = require("@codemirror/view");
 const { history } = require("@codemirror/commands");
 const SlopChop = require(path.join(__dirname, "..", "dist", "main.js"));
 
 const LONG = "The cat sat on the mat and looked out at the rain for a good long time before it went to sleep by the fire in the next room. ";
-
-// until waits for fn to return something, and returns it.
-async function until(fn, what) {
-  for (let i = 0; i < 500; i++) {
-    const got = fn();
-    if (got) return got;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  assert.fail(`gave up waiting for ${what}`);
-}
 
 // open loads the plugin with a note in front and the panel beside it.
 async function open(t, text, { saved = null, WorkerClass = ThreadWorker, mode = "source" } = {}) {

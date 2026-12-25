@@ -2,6 +2,7 @@
    built on a node thread. */
 "use strict";
 
+const assert = require("node:assert");
 const Module = require("node:module");
 const { StateField } = require("@codemirror/state");
 const { JSDOM } = require("jsdom");
@@ -25,6 +26,20 @@ window.Range.prototype.getBoundingClientRect = () => new window.DOMRect();
 
 const listen = window.EventTarget.prototype.addEventListener;
 const clicks = new WeakMap();
+// WAIT_MS is how long a test waits for something before it fails. It only has to outlast a busy machine.
+const WAIT_MS = 60000;
+
+// until waits for fn to return something, and returns it.
+async function until(fn, what) {
+  const start = Date.now();
+  for (;;) {
+    const got = fn();
+    if (got) return got;
+    if (Date.now() - start > WAIT_MS) assert.fail(`gave up waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
 Object.assign(window.Node.prototype, {
   setText(text) {
     this.textContent = text;
@@ -444,4 +459,4 @@ class ThreadWorker {
   }
 }
 
-module.exports = { obsidian, notices, shown, Editor, MarkdownView, ThreadWorker };
+module.exports = { obsidian, notices, shown, Editor, MarkdownView, ThreadWorker, until };

@@ -5,7 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { obsidian, notices, shown, Editor, MarkdownView, ThreadWorker } = require("./stubs");
+const { obsidian, notices, shown, Editor, MarkdownView, ThreadWorker, until } = require("./stubs");
 
 const SlopChop = require(path.join(__dirname, "..", "dist", "main.js"));
 const CLEAVER = { presets: ["cleaver"], dialect: "", voice: {} };
@@ -350,16 +350,6 @@ function boxes() {
 function tick(box, on) {
   box.checked = on;
   box.dispatchEvent(new window.Event("change"));
-}
-
-// until waits for fn to return something, and returns it.
-async function until(fn, what) {
-  for (let i = 0; i < 500; i++) {
-    const got = fn();
-    if (got) return got;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  assert.fail(`gave up waiting for ${what}`);
 }
 
 const TWO = "We utilize it.\n\nThey delve now.\n";
