@@ -40,15 +40,17 @@ async function until(fn, what) {
   }
 }
 
+const listen = window.EventTarget.prototype.addEventListener;
+const clicks = new WeakMap();
 Object.assign(window.Node.prototype, {
   setText(text) {
     this.textContent = text;
   },
   empty() {
     this.replaceChildren();
+    if (Array.isArray(this.rows)) this.rows = [];
   },
   addClass(name) {
-    if (Array.isArray(this.rows)) this.rows = [];
     this.classList.add(name);
   },
   createEl(tag, { text = "", cls = "", attr = {} } = {}) {
@@ -132,9 +134,9 @@ class Control {
 class Setting {
   constructor(containerEl) {
     (containerEl.rows ||= []).push(this);
+    this.settingEl = containerEl.createDiv();
   }
   setName(name) {
-    this.settingEl = containerEl.createDiv();
     this.name = name;
     return this;
   }
@@ -434,10 +436,10 @@ Module._load = (name, ...rest) => (name === "obsidian" ? obsidian : load(name, .
 // PRELUDE gives a node thread the message functions a Web Worker has.
 const PRELUDE = `
 const { parentPort } = require("node:worker_threads");
+globalThis.self = globalThis;
 globalThis.postMessage = (data) => parentPort.postMessage(data);
 parentPort.on("message", (data) => globalThis.onmessage({ data }));
 `;
-globalThis.self = globalThis;
 
 // ThreadWorker is a Web Worker over a node thread, for scripts made from a Blob.
 class ThreadWorker {
