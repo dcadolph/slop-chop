@@ -251,24 +251,32 @@ label.slop-chop-change {
   z-index: var(--layer-popover);
 }
 
-/* The offer under a paste. */
-.cm-tooltip.slop-chop-offer {
+/* The offer to chop a paste. */
+.slop-chop-offer {
   align-items: center;
   background-color: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
   box-shadow: var(--shadow-s);
+  box-sizing: border-box;
   color: var(--text-muted);
   display: flex;
+  flex-wrap: wrap;
   font-family: var(--font-interface);
   font-size: var(--font-ui-small);
   font-variant-numeric: tabular-nums;
-  gap: var(--size-4-3);
+  gap: var(--size-4-1) var(--size-4-3);
   line-height: var(--line-height-tight);
-  margin-top: 4px;
+  max-width: calc(100% - 24px);
+  min-width: min-content;
   padding: var(--size-4-1) var(--size-4-1) var(--size-4-1) var(--size-4-3);
-  white-space: nowrap;
+  position: absolute;
+  width: max-content;
   z-index: var(--layer-popover);
+}
+
+.slop-chop-offer button {
+  flex: none;
 }
 
 .slop-chop-tell + .slop-chop-tell {

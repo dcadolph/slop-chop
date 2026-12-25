@@ -5,10 +5,23 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { undo } = require("@codemirror/commands");
 const { LONG, key, open, until } = require("./panel");
-const { fitted } = require("../src/paste");
+const { spotFor } = require("../src/offer");
 
 const SLOP = `${LONG}We utilize a robust plan. In summary, they delve into it. Our journey is a rich tapestry.`;
 const MINE = "We utilize my own words here. ";
+
+// PANE is where the pane of a note stands, and SIZE how large the offer is. jsdom lays nothing out.
+const PANE = { left: 40, right: 900, top: 50, bottom: 650 };
+const SIZE = { width: 260, height: 30 };
+// UNDER is where the last pasted words are, unless a test puts them elsewhere.
+const UNDER = { left: 300, right: 300, top: 200, bottom: 220 };
+
+const { getBoundingClientRect } = window.Element.prototype;
+window.Element.prototype.getBoundingClientRect = function () {
+  if (this.classList.contains("slop-chop-offer")) return new window.DOMRect(0, 0, SIZE.width, SIZE.height);
+  if (this.classList.contains("cm-scroller")) return new window.DOMRect(PANE.left, PANE.top, PANE.right - PANE.left, PANE.bottom - PANE.top);
+  return getBoundingClientRect.call(this);
+};
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,6 +31,9 @@ function paste(cm, insert, from = cm.state.doc.length, to = from) {
 }
 
 const offer = (cm) => cm.dom.ownerDocument.querySelector(".slop-chop-offer");
+// seen reports whether the offer is on show, and spot where.
+const seen = (cm) => Boolean(offer(cm)) && offer(cm).style.visibility !== "hidden";
+const spot = (cm) => [parseFloat(offer(cm).style.left), parseFloat(offer(cm).style.top)];
 const text = (cm) => cm.state.doc.toString();
 const command = (plugin) => plugin.commands.find((c) => c.id === "chop-last-paste").editorCheckCallback;
 
@@ -25,6 +41,8 @@ const command = (plugin) => plugin.commands.find((c) => c.id === "chop-last-past
 async function ready(t, options) {
   const it = await open(t, MINE, options);
   await until(() => it.plugin.engine.mode === "worker", "the engine");
+  it.words = { at: UNDER };
+  it.cm.coordsAtPos = () => it.words.at;
   return it;
 }
 
@@ -32,7 +50,7 @@ async function ready(t, options) {
 async function pasted(t, options) {
   const it = await ready(t, options);
   paste(it.cm, SLOP);
-  await until(() => offer(it.cm), "the offer");
+  await until(() => seen(it.cm), "the offer");
   return it;
 }
 
@@ -99,23 +117,151 @@ test("a modifier key and a click on the offer leave it up", async (t) => {
   assert.ok(offer(cm));
 });
 
-test("an offer at the end of a full line moves left to stay inside the note", () => {
-  const view = { coordsAtPos: () => ({ left: 780, top: 10, bottom: 30 }), scrollDOM: { getBoundingClientRect: () => ({ left: 40, right: 900 }) } };
-  assert.strictEqual(fitted(view, { offsetWidth: 260 }, 0).left, 616);
-  assert.strictEqual(fitted(view, { offsetWidth: 60 }, 0).left, 780);
-  assert.strictEqual(fitted(view, { offsetWidth: 2000 }, 0).left, 40);
+test("the offer goes under the last words, inside the pane, or to its bottom edge", () => {
+  const where = (at, more) => {
+    const { left, top } = spotFor({ pane: PANE, at, text: 100, bar: null, ...SIZE, ...more }) || {};
+    return [left, top];
+  };
+  assert.deepStrictEqual(where(UNDER), [300, 224]);
+  assert.deepStrictEqual(where({ ...UNDER, left: 780 }), [616, 224], "a full line moves it left");
+  assert.deepStrictEqual(where({ ...UNDER, top: 625, bottom: 645 }), [300, 591], "no room below puts it above");
+  const edge = [100, 612];
+  assert.deepStrictEqual(where(null), edge, "not laid out");
+  assert.deepStrictEqual(where({ ...UNDER, top: 700, bottom: 720 }), edge, "below the pane");
+  assert.deepStrictEqual(where({ ...UNDER, top: 10, bottom: 30 }), edge, "above the pane");
+  const bar = { left: 300, right: 900, top: 626, bottom: 650 };
+  assert.deepStrictEqual(where(null, { bar }), [100, 588], "clear of the status bar");
+  assert.deepStrictEqual(where(null, { bar: { ...bar, left: 500 } }), edge, "a status bar beside it");
+  const narrow = { ...PANE, right: 320 };
+  assert.deepStrictEqual(where(null, { pane: narrow }), [40, 612]);
+  assert.deepStrictEqual(where(null, { pane: { ...PANE, right: 200 } }), [undefined, undefined], "too narrow");
+  assert.deepStrictEqual(where(null, { pane: { ...PANE, bottom: 70 } }), [undefined, undefined], "too low");
 });
 
-test("the offer goes after ten seconds", async (t) => {
-  const { cm } = await ready(t);
-  const real = window.setTimeout.bind(window);
-  const late = [];
-  window.setTimeout = (fn, ms, ...args) => (ms === 10000 ? late.push(fn) : real(fn, ms, ...args));
-  t.after(() => (window.setTimeout = real));
+test("the offer follows the last words as the note scrolls, and there is only ever one", async (t) => {
+  const { cm, words } = await pasted(t);
+  const scroll = () => cm.scrollDOM.dispatchEvent(new window.Event("scroll"));
+  assert.deepStrictEqual(spot(cm), [300, 224]);
+  words.at = null;
+  scroll();
+  await until(() => spot(cm)[1] === 612, "the bottom edge");
+  words.at = { ...UNDER, top: 400, bottom: 420 };
+  scroll();
+  await until(() => spot(cm)[1] === 424, "the place under the words");
+  assert.strictEqual(document.querySelectorAll(".slop-chop-offer").length, 1);
+});
+
+test("the offer stays put under the pointer, and catches up when the pointer leaves", async (t) => {
+  const { cm, words } = await pasted(t);
+  offer(cm).dispatchEvent(new window.MouseEvent("mouseenter"));
+  words.at = { ...UNDER, top: 400, bottom: 420 };
+  cm.scrollDOM.dispatchEvent(new window.Event("scroll"));
+  await wait(100);
+  assert.deepStrictEqual(spot(cm), [300, 224]);
+  offer(cm).dispatchEvent(new window.MouseEvent("mouseleave"));
+  await until(() => spot(cm)[1] === 424, "the new place");
+});
+
+test("a click with the last words out of sight chops the whole paste, as one undo step", async (t) => {
+  const { cm, words } = await ready(t);
+  words.at = null;
   paste(cm, SLOP);
-  await until(() => offer(cm) && late.length === 1, "the offer");
-  late[0]();
+  await until(() => seen(cm), "the offer");
+  offer(cm).querySelector("button").click();
+  await until(() => !/robust|delve|In summary/.test(text(cm)), "the chop");
+  undo(cm);
+  assert.strictEqual(text(cm), MINE + SLOP);
+});
+
+// clocked keeps every timer of the offer in a list instead of running it, and sets the time by hand.
+function clocked(t) {
+  const real = { set: window.setTimeout, clear: window.clearTimeout, now: Date.now };
+  const it = { timers: [], now: 0 };
+  window.setTimeout = (fn, ms, ...args) => {
+    if (ms < 6000 || ms > 10000) return real.set.call(window, fn, ms, ...args);
+    const timer = { fn, ms };
+    it.timers.push(timer);
+    return timer;
+  };
+  window.clearTimeout = (timer) => {
+    if (it.timers.includes(timer)) it.timers.splice(it.timers.indexOf(timer), 1);
+    else real.clear.call(window, timer);
+  };
+  Date.now = () => it.now;
+  t.after(() => {
+    window.setTimeout = real.set;
+    window.clearTimeout = real.clear;
+    Date.now = real.now;
+  });
+  return it;
+}
+
+test("the offer goes after ten seconds in sight, not counting the pointer on it or a hidden window", async (t) => {
+  const { cm } = await ready(t);
+  const clock = clocked(t);
+  t.after(() => delete document.hidden);
+  const hide = (isHidden) => {
+    Object.defineProperty(document, "hidden", { value: isHidden, configurable: true });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+  };
+  const left = () => clock.timers.map(({ ms }) => ms);
+  paste(cm, SLOP);
+  await until(() => seen(cm), "the offer");
+  assert.deepStrictEqual(left(), [10000]);
+  clock.now = 1000;
+  offer(cm).dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.deepStrictEqual(left(), []);
+  clock.now = 60000;
+  offer(cm).dispatchEvent(new window.MouseEvent("mouseleave"));
+  assert.deepStrictEqual(left(), [9000]);
+  clock.now = 62000;
+  hide(true);
+  assert.deepStrictEqual(left(), []);
+  clock.now = 90000;
+  hide(false);
+  assert.deepStrictEqual(left(), [7000]);
+  clock.timers[0].fn();
   assert.strictEqual(offer(cm), null);
+});
+
+test("an offer with no room does not show or run its time, and gets all of it once there is room", async (t) => {
+  const { cm } = await ready(t);
+  const clock = clocked(t);
+  const { bottom } = PANE;
+  t.after(() => (PANE.bottom = bottom));
+  PANE.bottom = PANE.top + 20;
+  paste(cm, SLOP);
+  await until(() => offer(cm), "the offer");
+  await wait(100);
+  assert.strictEqual(seen(cm), false);
+  assert.strictEqual(clock.timers.length, 0);
+  clock.now = 3000;
+  PANE.bottom = bottom;
+  cm.scrollDOM.dispatchEvent(new window.Event("scroll"));
+  await until(() => seen(cm), "the offer in sight");
+  assert.deepStrictEqual(clock.timers.map(({ ms }) => ms), [10000]);
+});
+
+test("the offer goes when another note comes in front of its pane", async (t) => {
+  const { cm, plugin } = await pasted(t);
+  const { right } = PANE;
+  t.after(() => (PANE.right = right));
+  PANE.right = PANE.left;
+  cm.scrollDOM.dispatchEvent(new window.Event("scroll"));
+  await until(() => !offer(cm), "the end of the offer");
+  assert.strictEqual(command(plugin)(true, { cm }, null), true);
+});
+
+test("the offer never takes the keyboard", async (t) => {
+  const { cm } = await ready(t);
+  cm.focus();
+  const front = document.activeElement;
+  paste(cm, SLOP);
+  await until(() => seen(cm), "the offer");
+  const press = new window.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  offer(cm).querySelector("button").dispatchEvent(press);
+  assert.strictEqual(press.defaultPrevented, true);
+  assert.strictEqual(document.activeElement, front);
 });
 
 test("the command chops the paste where it stands now, and goes when the paste is gone", async (t) => {

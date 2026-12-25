@@ -1,10 +1,10 @@
-/* The offer to chop what was just pasted: a small button under the end of it, which goes away by itself.
-   Nothing changes without a click or the command, and the keyboard stays in the note. */
+/* The offer to chop what was just pasted: when there is one, and what takes it away. Nothing changes
+   without a click or the command, and the keyboard stays in the note. */
 "use strict";
 
 const { StateEffect, StateField } = require("@codemirror/state");
-const { ViewPlugin, showTooltip } = require("@codemirror/view");
-const { plural } = require("./chop");
+const { ViewPlugin } = require("@codemirror/view");
+const { Offer } = require("./offer");
 
 // PASTE is the name the editor gives to the change a paste makes, also for text from a web page that the
 // app has turned into Markdown.
@@ -15,23 +15,16 @@ const PASTE = "input.paste";
 const MIN_WORDS = 25;
 const MIN_FIXES = 3;
 
-// OFFER_MS is how long the offer stays up.
-const OFFER_MS = 10000;
-
-// EDGE is how many pixels stay free between the offer and the side of the note, where the strip and the
-// scroll bar are.
-const EDGE = 24;
-
 // MODIFIERS are the keys that do nothing by themselves.
 const MODIFIERS = new Set(["Alt", "AltGraph", "CapsLock", "Control", "Fn", "Meta", "Shift"]);
 
-// setOffer shows the offer for the last paste, or takes it down with null.
-const setOffer = StateEffect.define();
+// closeOffer says that no offer for the last paste is welcome anymore.
+const closeOffer = StateEffect.define();
 
-const NOTHING = { ranges: [], isOpen: false, offer: null };
+const NOTHING = { ranges: [], isOpen: false };
 
-// pasteField holds where the last paste stands, whether an offer for it is still welcome, and the offer
-// on show. Whatever someone does next takes the offer down, and the place of the paste stays known.
+// pasteField holds where the last paste stands, and whether an offer for it is still welcome.
+// Whatever someone does next takes the offer down, and the place of the paste stays known.
 const pasteField = StateField.define({
   create: () => NOTHING,
   update(paste, tr) {
@@ -41,14 +34,12 @@ const pasteField = StateField.define({
     if (isEdited && tr.isUserEvent(PASTE)) {
       const ranges = [];
       tr.changes.iterChangedRanges((_a, _b, from, to) => from < to && ranges.push({ from, to }));
-      next = { ranges, isOpen: ranges.length > 0, offer: null };
+      next = { ranges, isOpen: ranges.length > 0 };
     } else if (isEdited && paste !== NOTHING) {
       const moved = paste.ranges.map(({ from, to }) => ({ from: tr.changes.mapPos(from, 1), to: tr.changes.mapPos(to, -1) }));
-      next = { ranges: moved.filter((r) => r.from < r.to), isOpen: false, offer: null };
-    } else if (paste.isOpen && !tr.startState.selection.eq(tr.newSelection)) next = { ...paste, isOpen: false, offer: null };
-    for (const effect of tr.effects) {
-      if (effect.is(setOffer) && next.isOpen) next = { ...next, isOpen: effect.value !== null, offer: effect.value };
-    }
+      next = { ranges: moved.filter((r) => r.from < r.to), isOpen: false };
+    } else if (paste.isOpen && !tr.startState.selection.eq(tr.newSelection)) next = { ...paste, isOpen: false };
+    if (next.isOpen && tr.effects.some((e) => e.is(closeOffer))) next = { ...next, isOpen: false };
     return next;
   },
 });
@@ -72,19 +63,20 @@ function endOf(doc, ranges) {
 
 // Watch looks at each paste in a view and shows the offer.
 class Watch {
-  // constructor takes the view and what counts the tells in ranges of it.
-  constructor(view, look) {
-    Object.assign(this, { view, look });
-    this.timer = null;
+  // constructor takes the view, what counts the tells in ranges of it, and what chops them.
+  constructor(view, look, chop) {
+    Object.assign(this, { view, look, chop });
+    this.offer = null;
     this.isGone = false;
     this.leave = (event) => this.left(event);
     this.page = null;
   }
 
-  // update hears of a paste, and of an offer that is no longer open.
-  update({ view, transactions }) {
+  // update hears of a paste, of an offer that is no longer open, and of a new layout.
+  update({ view, transactions, geometryChanged }) {
     if (transactions.some((tr) => tr.docChanged && tr.isUserEvent(PASTE))) this.consider();
     else if (this.page && !view.state.field(pasteField).isOpen) this.rest();
+    else if (this.offer && geometryChanged) this.offer.place();
   }
 
   // consider counts what can be fixed in the last paste and offers to do it.
@@ -102,8 +94,18 @@ class Watch {
       this.close();
       return;
     }
-    this.view.dispatch({ effects: setOffer.of(found) });
-    this.timer = window.setTimeout(() => this.close(), OFFER_MS);
+    this.offer = new Offer(this.view, found, {
+      end: () => endOf(this.view.state.doc, lastPaste(this.view.state)),
+      take: () => this.take(),
+      close: () => this.close(),
+    });
+  }
+
+  // take chops the paste, all of it, also the part that is out of sight.
+  take() {
+    const ranges = lastPaste(this.view.state);
+    this.close();
+    this.chop(this.view, ranges);
   }
 
   // left takes the offer down at a key or a click elsewhere. The key or the click does what it always does.
@@ -115,12 +117,13 @@ class Watch {
   // close takes the offer down.
   close() {
     this.rest();
-    this.view.dispatch({ effects: setOffer.of(null) });
+    this.view.dispatch({ effects: closeOffer.of(null) });
   }
 
-  // rest stops the clock and the listening.
+  // rest takes the button off the page and stops the listening.
   rest() {
-    window.clearTimeout(this.timer);
+    if (this.offer) this.offer.remove();
+    this.offer = null;
     if (this.page) for (const name of ["keydown", "mousedown"]) this.page.removeEventListener(name, this.leave, true);
     this.page = null;
   }
@@ -131,50 +134,10 @@ class Watch {
   }
 }
 
-// fitted returns where the offer goes: under a place in the text, moved left as far as it takes to stay
-// inside the note, since the pane cuts off what sticks out.
-function fitted(view, dom, pos) {
-  const at = view.coordsAtPos(pos);
-  if (!at) return null;
-  const box = view.scrollDOM.getBoundingClientRect();
-  const left = Math.max(box.left, Math.min(at.left, box.right - EDGE - dom.offsetWidth));
-  return { left, right: left, top: at.top, bottom: at.bottom };
-}
-
-// offerIn draws the offer. chop hears the view and the ranges of the paste.
-function offerIn(view, { tells, fixes }, chop) {
-  const dom = view.dom.ownerDocument.createElement("div");
-  dom.className = "slop-chop-offer";
-  dom.setAttribute("role", "status");
-  const text = dom.ownerDocument.createElement("span");
-  text.textContent = `${plural(tells, "tell")} in what you pasted.`;
-  const button = dom.ownerDocument.createElement("button");
-  button.type = "button";
-  button.className = "mod-cta";
-  button.textContent = `Chop ${fixes}`;
-  // The keyboard stays in the note.
-  dom.addEventListener("mousedown", (event) => event.preventDefault());
-  button.addEventListener("click", () => {
-    const ranges = lastPaste(view.state);
-    view.dispatch({ effects: setOffer.of(null) });
-    chop(view, ranges);
-  });
-  dom.append(text, button);
-  return { dom, getCoords: (pos) => fitted(view, dom, pos) };
-}
-
 // pasteOffer returns the editor extension. look resolves with how many tells stand in ranges of a view and
 // how many of them a chop fixes, or null when there is nothing to offer there. chop chops the ranges.
 function pasteOffer({ look, chop }) {
-  return [
-    pasteField,
-    ViewPlugin.define((view) => new Watch(view, look)),
-    showTooltip.compute([pasteField], (state) => {
-      const { offer, ranges } = state.field(pasteField);
-      if (!offer) return null;
-      return { pos: endOf(state.doc, ranges), above: false, create: (view) => offerIn(view, offer, chop) };
-    }),
-  ];
+  return [pasteField, ViewPlugin.define((view) => new Watch(view, look, chop))];
 }
 
-module.exports = { PASTE, fitted, lastPaste, pasteOffer };
+module.exports = { PASTE, lastPaste, pasteOffer };
