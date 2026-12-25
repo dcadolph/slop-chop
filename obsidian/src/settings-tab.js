@@ -2,7 +2,7 @@
 "use strict";
 
 const { PluginSettingTab, Setting } = require("obsidian");
-const { addFolders, addIgnored } = require("./leave-alone");
+const { drawFolders, drawIgnored } = require("./leave-alone");
 const { addSample } = require("./sample");
 const { parsePairs, parseWords } = require("./settings");
 
@@ -16,62 +16,101 @@ class SlopChopSettingTab extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
+    this.cleanups = [];
   }
 
-  // display builds the page. The engine knows the presets and the spellings, so their menus fill
-  // in once it answers.
+  // getSettingDefinitions declares the page, which is how the app draws it and how its search finds a
+  // setting. The app asks once as the plugin loads, so the engine is left alone until a row is drawn.
+  getSettingDefinitions() {
+    return [
+      { name: "Try it", desc: "Hover over an underline to see why it is there.", searchable: false, render: (row) => this.drawSample(row) },
+      { name: "Preset", desc: "How hard a chop cuts.", aliases: ["strength", "plain English"], render: (row) => this.drawPreset(row) },
+      {
+        name: "Spelling",
+        desc: "Rewrite words spelled the other way.",
+        aliases: ["American", "British", "dialect"],
+        render: (row) => this.drawSpelling(row),
+      },
+      this.toggle(
+        "Underline as I write",
+        "Marks stock phrasing in the note and beside the scroll bar. A solid mark can be fixed, and a dotted one needs you.",
+        "underline",
+      ),
+      this.toggle("Show the score in the status bar", "Click it to open the panel.", "statusBar"),
+      this.toggle("Always review first", "Lists what a chop would change, so you can leave some out.", "alwaysReview"),
+      this.toggle("Show the chop", "Strikes out the old words before the new ones land.", "showChop"),
+      this.toggle("Offer to chop what I paste", "Shows a small button under a paste with three or more tells it can fix.", "offerPaste"),
+      {
+        type: "group",
+        heading: "Voice",
+        items: [
+          this.list("Always keep", "Words and phrases to leave alone, one per line.", "voiceKeep", "robust regression", parseWords),
+          this.list(
+            "Prefer",
+            "Your own swaps, one per line. Leave the right side empty to cut the word.",
+            "voicePrefer",
+            "utilize => use\nvery =>",
+            parsePairs,
+          ),
+          this.list("Avoid", "Words of your own to flag, one per line.", "voiceAvoid", "synergy", parseWords),
+        ],
+      },
+      {
+        type: "group",
+        heading: "Leave alone",
+        items: [
+          {
+            name: "Excluded folders",
+            desc: "Notes in these folders are not checked. You can still chop one yourself.",
+            render: (row) => drawFolders(row, this.plugin),
+          },
+          { name: "Ignored tells", render: (row) => drawIgnored(row, this.plugin) },
+        ],
+      },
+    ];
+  }
+
+  // display builds the same page in an app older than 1.13, which knows nothing of declared settings.
   display() {
     const { containerEl } = this;
     this.hide();
     containerEl.empty();
+    const draw = ({ name, desc = "", render }) => {
+      const done = render(new Setting(containerEl).setName(name).setDesc(desc));
+      if (done) this.cleanups.push(done);
+    };
+    for (const item of this.getSettingDefinitions()) {
+      if (item.type !== "group") {
+        draw(item);
+        continue;
+      }
+      new Setting(containerEl).setName(item.heading).setHeading();
+      item.items.forEach(draw);
+    }
+  }
+
+  // hide takes down what display put up when the page closes.
+  hide() {
+    this.cleanups.splice(0).forEach((done) => done());
+  }
+
+  // drawSample adds the box to try the settings in, and returns what takes it down.
+  drawSample(row) {
+    row.setClass("slop-chop-tall");
+    return addSample(row.settingEl.createDiv({ cls: "slop-chop-sample" }), this.plugin.marker.sampleExtension());
+  }
+
+  // drawPreset adds the menu of presets, which the engine fills in once it answers.
+  drawPreset(row) {
     const { settings } = this.plugin;
-
-    new Setting(containerEl).setName("Try it").setDesc("Hover over an underline to see why it is there.");
-    const box = containerEl.createDiv({ cls: "slop-chop-sample" });
-    this.removeSample = addSample(box, this.plugin.marker.sampleExtension());
-
-    const presetNote = "How hard a chop cuts.";
-    const preset = new Setting(containerEl).setName("Preset").setDesc(presetNote);
-    const spelling = new Setting(containerEl).setName("Spelling").setDesc("Rewrite words spelled the other way.");
-    const presetMenu = this.addMenu(preset, "preset", settings.preset ? [[settings.preset, settings.preset]] : []);
-    const spellingMenu = this.addMenu(
-      spelling,
-      "dialect",
-      settings.dialect ? [[settings.dialect, sentence(settings.dialect)]] : [["", "Leave as is"]],
-    );
-
-    this.addSwitch(
-      "Underline as I write",
-      "Marks stock phrasing in the note and beside the scroll bar. A solid mark can be fixed, and a dotted one needs you.",
-      "underline",
-    );
-    this.addSwitch("Show the score in the status bar", "Click it to open the panel.", "statusBar");
-    this.addSwitch("Always review first", "Lists what a chop would change, so you can leave some out.", "alwaysReview");
-    this.addSwitch("Show the chop", "Strikes out the old words before the new ones land.", "showChop");
-    this.addSwitch("Offer to chop what I paste", "Shows a small button under a paste with three or more tells it can fix.", "offerPaste");
-
-    new Setting(containerEl).setName("Voice").setHeading();
-    this.addList("Always keep", "Words and phrases to leave alone, one per line.", "voiceKeep", "robust regression", parseWords);
-    this.addList(
-      "Prefer",
-      "Your own swaps, one per line. Leave the right side empty to cut the word.",
-      "voicePrefer",
-      "utilize => use\nvery =>",
-      parsePairs,
-    );
-    this.addList("Avoid", "Words of your own to flag, one per line.", "voiceAvoid", "synergy", parseWords);
-
-    new Setting(containerEl).setName("Leave alone").setHeading();
-    addFolders(containerEl, this.plugin);
-    addIgnored(containerEl, this.plugin);
-
+    const fill = this.addMenu(row, "preset", settings.preset ? [[settings.preset, settings.preset]] : []);
     this.plugin.choices().then(
-      ({ presets, dialects }) => {
+      ({ presets }) => {
         const describe = () => {
           const name = settings.preset;
           const known = presets.find((p) => p.name === name);
           const missing = name && !known;
-          preset.setDesc(
+          row.setDesc(
             missing
               ? `"${name}" no longer exists. Pick another, or chops will not run.`
               : known
@@ -83,36 +122,39 @@ class SlopChopSettingTab extends PluginSettingTab {
         if (settings.preset && !presets.some((p) => p.name === settings.preset)) {
           options.push([settings.preset, `${settings.preset} (missing)`]);
         }
-        presetMenu(options, describe);
+        fill(options, describe);
         describe();
-        spellingMenu([["", "Leave as is"], ...dialects.map((d) => [d, sentence(d)])]);
       },
-      (err) => preset.setDesc("The engine did not start: " + ((err && err.message) || err)),
+      (err) => row.setDesc("The engine did not start: " + ((err && err.message) || err)),
     );
   }
 
-  // hide takes down the sample when the page closes.
-  hide() {
-    if (this.removeSample) this.removeSample();
-    this.removeSample = null;
+  // drawSpelling adds the menu of spellings. The row above says so when the engine does not start.
+  drawSpelling(row) {
+    const { dialect } = this.plugin.settings;
+    const fill = this.addMenu(row, "dialect", dialect ? [[dialect, sentence(dialect)]] : [["", "Leave as is"]]);
+    this.plugin.choices().then(
+      ({ dialects }) => fill([["", "Leave as is"], ...dialects.map((d) => [d, sentence(d)])]),
+      () => {},
+    );
   }
 
-  // addSwitch adds a toggle bound to a setting.
-  addSwitch(name, desc, key) {
-    const { settings } = this.plugin;
-    new Setting(this.containerEl)
-      .setName(name)
-      .setDesc(desc)
-      .addToggle((toggle) =>
+  // toggle declares a switch bound to a setting.
+  toggle(name, desc, key) {
+    const render = (row) => {
+      const { settings } = this.plugin;
+      row.addToggle((toggle) =>
         toggle.setValue(settings[key]).onChange(async (on) => {
           settings[key] = on;
           await this.plugin.saveSettings();
         }),
       );
+    };
+    return { name, desc, render };
   }
 
   // addMenu adds a dropdown bound to a setting and returns a function that replaces its options.
-  addMenu(setting, key, options) {
+  addMenu(row, key, options) {
     const { settings } = this.plugin;
     let menu;
     let changed = () => {};
@@ -122,7 +164,7 @@ class SlopChopSettingTab extends PluginSettingTab {
       for (const [value, label] of next) menu.addOption(value, label);
       menu.setValue(settings[key]);
     };
-    setting.addDropdown((dropdown) => {
+    row.addDropdown((dropdown) => {
       menu = dropdown;
       fill(options);
       dropdown.onChange(async (value) => {
@@ -134,26 +176,29 @@ class SlopChopSettingTab extends PluginSettingTab {
     return fill;
   }
 
-  // addList adds a box with one entry per line, and says under it which lines it cannot read.
-  // The rest of the lines still count.
-  addList(name, desc, key, example, parse) {
-    const { settings } = this.plugin;
-    const setting = new Setting(this.containerEl).setName(name).setDesc(desc).setClass("slop-chop-list");
-    const problem = this.containerEl.createDiv({ cls: "slop-chop-problem", attr: { role: "status" } });
-    const report = () => problem.setText(parse(settings[key]).problems.join(" "));
-    setting.addTextArea((area) => {
-      area.inputEl.rows = 4;
-      area.inputEl.setAttribute("aria-label", name);
-      area
-        .setPlaceholder(example)
-        .setValue(settings[key])
-        .onChange(async (value) => {
-          settings[key] = value;
-          report();
-          await this.plugin.saveSettings();
-        });
-    });
-    report();
+  // list declares a box with one entry per line, which says under it the lines it cannot read. The rest
+  // of the lines still count.
+  list(name, desc, key, example, parse) {
+    const render = (row) => {
+      const { settings } = this.plugin;
+      row.setClass("slop-chop-list").setClass("slop-chop-tall");
+      const problem = row.settingEl.createDiv({ cls: "slop-chop-problem", attr: { role: "status" } });
+      const report = () => problem.setText(parse(settings[key]).problems.join(" "));
+      row.addTextArea((area) => {
+        area.inputEl.rows = 4;
+        area.inputEl.setAttribute("aria-label", name);
+        area
+          .setPlaceholder(example)
+          .setValue(settings[key])
+          .onChange(async (value) => {
+            settings[key] = value;
+            report();
+            await this.plugin.saveSettings();
+          });
+      });
+      report();
+    };
+    return { name, desc, render };
   }
 }
 

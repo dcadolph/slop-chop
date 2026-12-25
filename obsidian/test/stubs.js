@@ -26,8 +26,6 @@ globalThis.getComputedStyle = window.getComputedStyle;
 window.Range.prototype.getClientRects = () => [];
 window.Range.prototype.getBoundingClientRect = () => new window.DOMRect();
 
-const listen = window.EventTarget.prototype.addEventListener;
-const clicks = new WeakMap();
 // WAIT_MS is how long a test waits for something before it fails. It only has to outlast a busy machine.
 const WAIT_MS = 60000;
 
@@ -50,6 +48,7 @@ Object.assign(window.Node.prototype, {
     this.replaceChildren();
   },
   addClass(name) {
+    if (Array.isArray(this.rows)) this.rows = [];
     this.classList.add(name);
   },
   createEl(tag, { text = "", cls = "", attr = {} } = {}) {
@@ -135,6 +134,7 @@ class Setting {
     (containerEl.rows ||= []).push(this);
   }
   setName(name) {
+    this.settingEl = containerEl.createDiv();
     this.name = name;
     return this;
   }
@@ -142,7 +142,8 @@ class Setting {
     this.desc = desc;
     return this;
   }
-  setClass() {
+  setClass(name) {
+    this.settingEl.classList.add(name);
     return this;
   }
   setHeading() {

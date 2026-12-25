@@ -21,6 +21,41 @@
   resize: vertical;
 }
 
+/* A settings row with something of its own under the name and the control. */
+.slop-chop-tall {
+  flex-wrap: wrap;
+}
+
+.slop-chop-tall > .setting-item-info {
+  flex: 1 1 0;
+}
+
+.slop-chop-tall > .setting-item-control {
+  flex: none;
+}
+
+.slop-chop-tall > .slop-chop-problem,
+.slop-chop-tall > .slop-chop-sample,
+.slop-chop-tall > .slop-chop-folders {
+  flex: 1 0 100%;
+}
+
+.slop-chop-folders:empty {
+  display: none;
+}
+
+/* The folders keep to the edges of the row they sit in. The app sets the padding from these two. */
+.slop-chop-folders {
+  --setting-items-padding-x: 0px;
+  --setting-items-padding-y: var(--size-4-2);
+}
+
+.slop-chop-folders > .setting-item {
+  background: none;
+  margin: 0;
+  padding: var(--size-4-2) 0;
+}
+
 .slop-chop-changes ul {
   list-style: none;
   margin: 0;

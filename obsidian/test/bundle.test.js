@@ -293,13 +293,48 @@ test("settings saved by 0.55.1 load as they were and still apply", async (t) => 
   assert.strictEqual(editor.text, "We employ a robust synergy.\n");
 });
 
-// page opens the settings page and returns its rows by name once the engine has answered.
-async function page(plugin) {
-  plugin.tab.display();
+// page opens the settings page and returns its rows by name once the engine has answered. It draws the
+// page the way an app older than 1.13 does, unless draw does it another way.
+async function page(plugin, draw = () => plugin.tab.display()) {
+  draw();
   await plugin.choices();
   await new Promise((r) => setImmediate(r));
   return Object.fromEntries(plugin.tab.containerEl.rows.map((row) => [row.name, row]));
 }
+
+// declared draws the settings page the way the app does from 1.13 on, and returns what each row left to
+// take down.
+function declared({ tab }) {
+  const items = tab.getSettingDefinitions().flatMap((item) => (item.type === "group" ? [{ name: item.heading }, ...item.items] : [item]));
+  return items.map(({ name, desc, render }) => {
+    const row = new obsidian.Setting(tab.containerEl).setName(name).setDesc(desc);
+    return render ? render(row) : undefined;
+  });
+}
+
+test("both ways the app draws the settings page give the same rows", async (t) => {
+  const [older, newer] = [await open(t), await open(t)];
+  const names = Object.keys(await page(older));
+  let done;
+  const rows = await page(newer, () => (done = declared(newer)));
+  assert.deepStrictEqual(Object.keys(rows), names);
+  assert.ok(["Preset", "Voice", "Prefer", "Leave alone", "Excluded folders", "Ignored tells"].every((name) => names.includes(name)));
+  assert.ok("plain" in rows.Preset.control.options);
+  for (const { tab } of [older, newer]) assert.strictEqual(tab.containerEl.querySelectorAll(".cm-editor").length, 1);
+  older.tab.hide();
+  done.forEach((take) => take?.());
+  for (const { tab } of [older, newer]) assert.strictEqual(tab.containerEl.querySelectorAll(".cm-editor").length, 0, "the sample is taken down");
+});
+
+test("every setting can be searched for, and asking for them leaves the engine alone", async (t) => {
+  const plugin = await open(t);
+  plugin.choices = () => assert.fail("the engine was asked");
+  const groups = plugin.tab.getSettingDefinitions();
+  const all = groups.flatMap((item) => item.items || [item]);
+  assert.deepStrictEqual(all.filter((item) => item.searchable === false).map((item) => item.name), ["Try it"]);
+  assert.ok(all.every((item) => item.name && item.render));
+  assert.strictEqual(new Set(all.map((item) => item.name)).size, all.length, "the app tells rows apart by name");
+});
 
 test("the settings page lists what the engine offers and saves a choice", async (t) => {
   const plugin = await open(t);
@@ -448,26 +483,35 @@ test("a preset in the note's properties is used for a chop, and off does not sto
 test("excluded folders are added, refused, and taken out on the settings page", async (t) => {
   const plugin = await open(t);
   plugin.app.folders = ["/", "Work", "Work/Old", "Clips"];
-  await page(plugin);
-  const lists = () => plugin.tab.containerEl.all("div").filter((d) => d.rows?.[0].name === "Excluded folders")[0];
-  const input = () => lists().rows.findLast((r) => r.name === "Excluded folders").control.inputEl;
-  assert.deepStrictEqual(input().suggest.getSuggestions("o"), ["Work", "Work/Old"]);
-  await input().suggest.selectSuggestion("Work/Old");
+  const row = (await page(plugin))["Excluded folders"];
+  const { inputEl } = row.control;
+  const folders = () => row.settingEl.querySelector(".slop-chop-folders").rows || [];
+  assert.deepStrictEqual(inputEl.suggest.getSuggestions("o"), ["Work", "Work/Old"]);
+  await inputEl.suggest.selectSuggestion("Work/Old");
   assert.deepStrictEqual(plugin.saved.excluded, ["Work/Old"]);
   const type = (text) => {
-    lists().rows.findLast((r) => r.name === "Excluded folders").control.setValue(text);
-    input().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+    row.control.setValue(text);
+    inputEl.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
     return new Promise((r) => setTimeout(r, 0));
   };
   await type("Nowhere");
-  assert.match(lists().textContent, /There is no folder named “Nowhere”/);
+  assert.match(row.settingEl.textContent, /There is no folder named “Nowhere”/);
+  await type("Work/Old");
+  assert.match(row.settingEl.textContent, /“Work\/Old” is already left alone/);
   await type("Work/");
   assert.deepStrictEqual(plugin.saved.excluded, ["Work"], "a folder takes the place of those inside it");
-  assert.deepStrictEqual(input().suggest.getSuggestions(""), ["Clips"]);
+  assert.strictEqual(row.control.value, "", "the box is empty for the next one");
+  assert.ok(!/already left alone/.test(row.settingEl.textContent));
+  assert.deepStrictEqual(inputEl.suggest.getSuggestions(""), ["Clips"]);
+  assert.deepStrictEqual(folders().map((r) => r.name), ["Work"]);
   plugin.app.trigger("rename", { path: "Job" }, "Work");
   assert.deepStrictEqual(plugin.saved.excluded, ["Job"]);
-  await lists().rows.findLast((r) => r.name === "Work").control.press();
-  assert.ok(!plugin.settings.excluded.includes("Work"));
+  plugin.tab.display();
+  const again = plugin.tab.containerEl.rows.find((r) => r.name === "Excluded folders");
+  const [job] = again.settingEl.querySelector(".slop-chop-folders").rows;
+  assert.strictEqual(job.name, "Job");
+  await job.control.press();
+  assert.deepStrictEqual(plugin.saved.excluded, []);
 });
 
 test("Clear all brings the ignored tells back after a confirm", async (t) => {
