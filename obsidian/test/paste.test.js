@@ -73,6 +73,25 @@ for (const [what, act] of Object.entries({
   });
 }
 
+for (const [when, early] of [["before the offer is up", true], ["while the offer is up", false]]) {
+  test(`the app setting the same text again ${when} takes nothing away`, async (t) => {
+    const { cm, plugin } = early ? await ready(t) : await pasted(t);
+    if (early) paste(cm, SLOP);
+    cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: text(cm) }, selection: cm.state.selection, userEvent: "set" });
+    await until(() => offer(cm), "the offer");
+    offer(cm).querySelector("button").click();
+    await until(() => !/robust/.test(text(cm)), "the chop");
+    assert.ok(text(cm).startsWith(MINE), "what was there before stays");
+    assert.strictEqual(plugin.chopper.running, false);
+  });
+}
+
+test("the app setting another text takes the offer down", async (t) => {
+  const { cm } = await pasted(t);
+  cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: `${text(cm)} More.` }, userEvent: "set" });
+  assert.strictEqual(offer(cm), null);
+});
+
 test("a modifier key and a click on the offer leave it up", async (t) => {
   const { cm } = await pasted(t);
   cm.contentDOM.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Meta", bubbles: true }));

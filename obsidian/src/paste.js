@@ -36,11 +36,13 @@ const pasteField = StateField.define({
   create: () => NOTHING,
   update(paste, tr) {
     let next = paste;
-    if (tr.docChanged && tr.isUserEvent(PASTE)) {
+    // The app may set the text of a note again as it was, a moment after a paste. That is no edit.
+    const isEdited = tr.docChanged && !tr.newDoc.eq(tr.startState.doc);
+    if (isEdited && tr.isUserEvent(PASTE)) {
       const ranges = [];
       tr.changes.iterChangedRanges((_a, _b, from, to) => from < to && ranges.push({ from, to }));
       next = { ranges, isOpen: ranges.length > 0, offer: null };
-    } else if (tr.docChanged && paste !== NOTHING) {
+    } else if (isEdited && paste !== NOTHING) {
       const moved = paste.ranges.map(({ from, to }) => ({ from: tr.changes.mapPos(from, 1), to: tr.changes.mapPos(to, -1) }));
       next = { ranges: moved.filter((r) => r.from < r.to), isOpen: false, offer: null };
     } else if (paste.isOpen && !tr.startState.selection.eq(tr.newSelection)) next = { ...paste, isOpen: false, offer: null };
