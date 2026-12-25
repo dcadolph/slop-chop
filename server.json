@@ -9,47 +9,47 @@
     { "src": "https://slop-chop.com/assets/icon.png", "mimeType": "image/png", "sizes": ["256x256"] },
     { "src": "https://slop-chop.com/assets/icon-512.png", "mimeType": "image/png", "sizes": ["512x512"] }
   ],
-  "version": "0.57.0",
+  "version": "0.57.1",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.0/slop-chop-mcp_0.57.0_darwin_amd64.mcpb",
-      "version": "0.57.0",
+      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.1/slop-chop-mcp_0.57.1_darwin_amd64.mcpb",
+      "version": "0.57.1",
       "fileSha256": "256065560e2596d53ce21626fd73badceb064780446d8f21ba6a8382a645929c",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.0/slop-chop-mcp_0.57.0_darwin_arm64.mcpb",
-      "version": "0.57.0",
+      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.1/slop-chop-mcp_0.57.1_darwin_arm64.mcpb",
+      "version": "0.57.1",
       "fileSha256": "39c9a780a203bca20fac4bbe54c43e9d69fa21c6b2e1f7ce4e4a04e04f8fc294",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.0/slop-chop-mcp_0.57.0_linux_amd64.mcpb",
-      "version": "0.57.0",
+      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.1/slop-chop-mcp_0.57.1_linux_amd64.mcpb",
+      "version": "0.57.1",
       "fileSha256": "4f6cda78011e4681b5d686f2f585359934f1eefc6aaf45e53dfb880c67f71ff2",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.0/slop-chop-mcp_0.57.0_linux_arm64.mcpb",
-      "version": "0.57.0",
+      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.1/slop-chop-mcp_0.57.1_linux_arm64.mcpb",
+      "version": "0.57.1",
       "fileSha256": "12296a8dedbbbd02f74a0ecbd84b33db2200b19830dbb482ac4ed0c49e1ab7d0",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.0/slop-chop-mcp_0.57.0_windows_amd64.mcpb",
-      "version": "0.57.0",
+      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.1/slop-chop-mcp_0.57.1_windows_amd64.mcpb",
+      "version": "0.57.1",
       "fileSha256": "f1923d3412312ae560301a0862c8b6e9970cf5a5e3d2754f80524a48e40ef1f0",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.0/slop-chop-mcp_0.57.0_windows_arm64.mcpb",
-      "version": "0.57.0",
+      "identifier": "https://github.com/dcadolph/slop-chop/releases/download/v0.57.1/slop-chop-mcp_0.57.1_windows_arm64.mcpb",
+      "version": "0.57.1",
       "fileSha256": "943b19a897469c06de6cb73c4ba192d4c8ee3d14ee154d2fd3e7aaaba6111599",
       "transport": { "type": "stdio" }
     }
