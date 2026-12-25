@@ -5,7 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { obsidian, notices, shown, ThreadWorker } = require("./stubs");
+const { obsidian, notices, shown, ThreadWorker, until } = require("./stubs");
 const { EditorState } = require("@codemirror/state");
 const { EditorView } = require("@codemirror/view");
 const { history, undo } = require("@codemirror/commands");
@@ -36,9 +36,9 @@ async function open(t, saved = null) {
   return { plugin, edit };
 }
 
-// marked returns the underlined text of a view, once there is some or the wait runs out.
+// marked returns the underlined text of a view, once there is as much of it as asked.
 async function marked(view, want = 1) {
-  for (let i = 0; i < 300 && marksOf(view).length < want; i++) await wait(10);
+  await until(() => marksOf(view).length >= want, `${want} underlines`);
   return marksOf(view).map((el) => el.textContent);
 }
 
@@ -164,7 +164,7 @@ test("Always keep adds the word, clears its marks, and can be undone", async (t)
   await press(view, "Always keep");
   assert.strictEqual(plugin.saved.voiceKeep, "synergy\nin summary,");
   assert.strictEqual(notices.at(-1), "Keeping “in summary,” everywhere.");
-  for (let i = 0; i < 300 && marksOf(view).length > 1; i++) await wait(10);
+  await until(() => marksOf(view).length <= 1, "the kept word to lose its marks");
   assert.deepStrictEqual(await marked(view), ["delve"]);
   await shown.at(-1).buttons[0].click();
   assert.strictEqual(plugin.saved.voiceKeep, "synergy");
