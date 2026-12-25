@@ -1,7 +1,7 @@
 {
   "id": "slop-chop",
   "name": "slop-chop",
-  "version": "0.57.1",
+  "version": "0.58.0",
   "minAppVersion": "1.4.10",
   "description": "Underlines stock AI phrasing as you write, says why, and fixes it in a click. Runs on your computer. Your text never leaves the vault.",
   "author": "dcadolph",
