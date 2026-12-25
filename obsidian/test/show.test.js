@@ -94,7 +94,7 @@ test("a chop strikes the old words, and the new ones, the list, and the score la
   await until(() => it.struck().length === 0, "the beat");
   assert.ok(it.fresh().includes("use") && it.fresh().includes("solid"), it.fresh().join());
   await until(() => rows(root).length === 0, "the list to empty");
-  assert.match(root.querySelector(".slop-chop-result").textContent, /^Chopped \d tells\. Slop \d+ → \d+\.Show changesUndo$/);
+  assert.match(root.querySelector(".slop-chop-result").textContent, /^Chopped \d tells\. Slop\u00a0\d+\u00a0→\u00a0\d+\.Show changesUndo$/);
   assert.match(it.plugin.statusEl.textContent, new RegExp(`^Slop ${before} → \\d+$`));
   const after = it.plugin.current.state().score.value;
   await until(() => it.score() === after, "the score to land");
@@ -154,7 +154,7 @@ for (const [place, words, shown] of [
       const it = await stage(t, SLOP, { shown, still });
       await it.chop();
       const result = await it.result();
-      assert.match(result.textContent, new RegExp(`^Chopped \\d tells ${words}\\. Slop \\d+ → \\d+\\.Show changesUndo$`));
+      assert.match(result.textContent, new RegExp(`^Chopped \\d tells ${words}\\. Slop\u00a0\\d+\u00a0→\u00a0\\d+\\.Show changesUndo$`));
     });
   }
 }
@@ -193,7 +193,7 @@ test("Go to the first puts the keyboard on a tell that needs the writer, past on
 
   await it.chop();
   const result = await it.result();
-  assert.match(result.textContent, /^Chopped 2 tells\. Slop \d+ → \d+\. The last 3 need your words\.Go to the firstShow changesUndo$/);
+  assert.match(result.textContent, /^Chopped 2 tells\. Slop\u00a0\d+\u00a0→\u00a0\d+\. The last 3 need your words\.Go to the firstShow changesUndo$/);
   await button(it.root, "Go to the first").click();
   assert.strictEqual(it.cm.state.selection.main.head, it.text().indexOf("It's not"));
   assert.ok(it.cm.hasFocus);

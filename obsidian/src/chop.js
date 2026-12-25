@@ -180,12 +180,12 @@ function lastWords(n) {
   return n === 1 ? "The last one needs your words." : `The last ${n} need your words.`;
 }
 
-// summary says what a chop did. The score is left out unless it fell. where names the place of edits
+// summary says what a chop did. The score is left out unless it fell, and never breaks across lines. where names the place of edits
 // that are all out of sight, and last says to point the writer at what is left.
 function summary({ fixed, changed, left, before, after }, { where = null, last = false } = {}) {
   const at = PLACES[where] || "";
   const parts = [fixed > 0 ? `Chopped ${plural(fixed, "tell")}${at}.` : `Tidied ${plural(changed, "spot")}${at}.`];
-  if (after < before) parts.push(`Slop ${before} → ${after}.`);
+  if (after < before) parts.push(`Slop\u00a0${before}\u00a0→\u00a0${after}.`);
   if (left > 0) parts.push(last ? lastWords(left) : needYou(left));
   return parts.join(" ");
 }

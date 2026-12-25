@@ -49,13 +49,13 @@ test("a change is shown with whole words around it", () => {
 
 test("the notice counts right and never shows a score that did not fall", () => {
   const base = { fixed: 12, changed: 14, left: 3, before: 61, after: 8 };
-  assert.strictEqual(summary(base), "Chopped 12 tells. Slop 61 → 8. 3 need you.");
-  assert.strictEqual(summary({ ...base, fixed: 1, left: 1 }), "Chopped 1 tell. Slop 61 → 8. 1 needs you.");
+  assert.strictEqual(summary(base), "Chopped 12 tells. Slop\u00a061\u00a0→\u00a08. 3 need you.");
+  assert.strictEqual(summary({ ...base, fixed: 1, left: 1 }), "Chopped 1 tell. Slop\u00a061\u00a0→\u00a08. 1 needs you.");
   assert.strictEqual(summary({ ...base, after: 61, left: 0 }), "Chopped 12 tells.");
   assert.strictEqual(summary({ ...base, fixed: 0, changed: 1, after: 70, left: 0 }), "Tidied 1 spot.");
-  assert.strictEqual(summary({ ...base, left: 0 }, { where: "below" }), "Chopped 12 tells further down. Slop 61 → 8.");
-  assert.strictEqual(summary({ ...base, fixed: 0, changed: 2, left: 0 }, { where: "above" }), "Tidied 2 spots further up. Slop 61 → 8.");
-  assert.strictEqual(summary({ ...base, after: 40 }, { last: true }), "Chopped 12 tells. Slop 61 → 40. The last 3 need your words.");
+  assert.strictEqual(summary({ ...base, left: 0 }, { where: "below" }), "Chopped 12 tells further down. Slop\u00a061\u00a0→\u00a08.");
+  assert.strictEqual(summary({ ...base, fixed: 0, changed: 2, left: 0 }, { where: "above" }), "Tidied 2 spots further up. Slop\u00a061\u00a0→\u00a08.");
+  assert.strictEqual(summary({ ...base, after: 40 }, { last: true }), "Chopped 12 tells. Slop\u00a061\u00a0→\u00a040. The last 3 need your words.");
 });
 
 test("a range follows its words when the note changes around it", () => {

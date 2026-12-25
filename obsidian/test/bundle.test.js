@@ -175,7 +175,7 @@ test("Chop note makes one step of small edits and one undo restores the note", a
     assert.ok(editor.text.includes(same), `${same} changed in ${editor.text}`);
   }
   assert.ok(!editor.text.includes("we delve") && !editor.text.includes("utilize"));
-  assert.match(notices.at(-1), /^Chopped \d+ tells\. Slop \d+ → \d+\. \d+ need you\.$/);
+  assert.match(notices.at(-1), /^Chopped \d+ tells\. Slop\u00a0\d+\u00a0→\u00a0\d+\. \d+ need you\.$/);
   editor.undo();
   assert.strictEqual(editor.text, SLOPPY);
 });
@@ -371,7 +371,7 @@ test("Review changes nothing until it is told to, and then only what is ticked",
   await until(() => !obsidian.opened, "the window to close");
   assert.strictEqual(editor.text, "We use it.\n\nThey delve now.\n");
   assert.strictEqual(editor.dispatched.length, 1);
-  assert.match(notices.at(-1), /^Chopped 1 tell\.( Slop \d+ → \d+\.)?$/);
+  assert.match(notices.at(-1), /^Chopped 1 tell\.( Slop\u00a0\d+\u00a0→\u00a0\d+\.)?$/);
   await press("Undo");
   assert.strictEqual(editor.text, TWO);
 });
