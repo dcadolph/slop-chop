@@ -307,17 +307,16 @@ jobs:
             echo "OpenVSX already holds ${VER}; nothing to do"
             exit 0
           fi
-          ( cd vscode && npx -y @vscode/vsce@4.0.0 package --no-dependencies )
+          ( cd vscode && npx -y @vscode/vsce@4.1.1 package --no-dependencies )
           npx -y ovsx publish "vscode/slop-chop-${VER}.vsix" -p "$OVSX_TOKEN"
 
       # The Marketplace takes trusted publishing from GitHub Actions, where vsce exchanges
       # this workflow's OIDC token for a short-lived Marketplace token with no secret to
       # rotate. Global PATs stop working on 2026-12-01 and this repository never used one.
-      # The exchange works only after a trusted publishing policy for this repository and
-      # workflow is registered on marketplace.visualstudio.com, which Microsoft had not
-      # opened as of 2026-10-20. The repository variable VSCE_OIDC records that
-      # registration, and until it is true the step only packages the vsix for a manual
-      # upload.
+      # The exchange works only under a trusted publishing policy that names this repository
+      # and this file, registered under the publisher on marketplace.visualstudio.com. The
+      # repository variable VSCE_OIDC records that registration. While it is not true, the
+      # step only packages the vsix for a manual upload.
       - name: Publish to the VS Code Marketplace
         id: vscode
         continue-on-error: true
@@ -327,7 +326,7 @@ jobs:
           set -euo pipefail
           VER="${TAG#v}"
           pkg="vscode/slop-chop-${VER}.vsix"
-          ( cd vscode && npx -y @vscode/vsce@4.0.0 package --no-dependencies )
+          ( cd vscode && npx -y @vscode/vsce@4.1.1 package --no-dependencies )
           if [ "${VSCE_OIDC:-}" != "true" ]; then
             echo "::warning::VS Code Marketplace trusted publishing is not registered, so the" \
               "Marketplace still serves its previous release. Upload the slop-chop-vsix" \
@@ -336,7 +335,7 @@ jobs:
           fi
           # The marketplace rejects a version it already holds, which is what a re-run of a
           # shipped tag looks like, so that one rejection is a no-op rather than a failure.
-          out="$(npx -y @vscode/vsce@4.0.0 publish --oidc --packagePath "$pkg" 2>&1)" && rc=0 || rc=$?
+          out="$(npx -y @vscode/vsce@4.1.1 publish --oidc --packagePath "$pkg" 2>&1)" && rc=0 || rc=$?
           echo "$out"
           if [ "$rc" -ne 0 ] && echo "$out" | grep -qi "already exists"; then
             echo "the marketplace already holds ${VER}; nothing to publish"
